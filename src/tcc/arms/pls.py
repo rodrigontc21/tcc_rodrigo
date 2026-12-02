@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 from sklearn.cross_decomposition import PLSRegression
 
-from tcc.arms.base import Budget, CVFolds
+from tcc.arms.base import Budget, CVFolds, FitRowsModel
 
 # Teto da busca por número de componentes latentes. O limite real é o
 # posto do bloco de treino, então a grade efetiva é recortada em fit().
@@ -21,9 +21,15 @@ class _FittedPLSArm:
     _model: PLSRegression
     _hyperparams: dict
     _rmse_cv: float
+    _fit_rows: FitRowsModel
 
     def predict(self, X: np.ndarray) -> np.ndarray:
         return np.asarray(self._model.predict(X)).ravel()
+
+    @property
+    def fit_rows_model(self) -> FitRowsModel:
+        """O modelo nas 4 folds das redes (`FitRowsModel`)."""
+        return self._fit_rows
 
     @property
     def band_scores(self) -> np.ndarray | None:
@@ -84,6 +90,11 @@ class PLSArm:
             budget.increment()
 
         model = PLSRegression(n_components=n_components).fit(X_train, y_train)
+        fit_idx = cv_folds[0][0]
+        rows = FitRowsModel(
+            model=PLSRegression(n_components=n_components).fit(X_train[fit_idx], y_train[fit_idx]),
+            columns=None, n_components=n_components)
+        budget.increment()  # o modelo nas linhas das redes
         return _FittedPLSArm(
             _model=model,
             _hyperparams={
@@ -94,6 +105,7 @@ class PLSArm:
                                       and n_components == MAX_COMPONENTS else None),
             },
             _rmse_cv=rmse_cv,
+            _fit_rows=rows,
         )
 
     def _search(

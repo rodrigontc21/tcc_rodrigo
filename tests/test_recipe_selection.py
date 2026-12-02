@@ -29,21 +29,23 @@ def res(rmse, dsg=BOM_DSG, epocas=EPOCAS_BOAS):
 # --- os candidatos declarados ------------------------------------------------------
 
 def test_candidates_are_the_declared_single_batch_grid():
-    assert len(CANDIDATES) == 8
+    # O 4.000 entrou em 25/11/2026 (orientação): dez candidatos.
+    assert len(CANDIDATES) == 10
     assert CANDIDATES[0] is ARTICLE
     assert all(c.batch_size is None for c in CANDIDATES)  # só lote único
     assert {(c.max_epochs, c.patience) for c in CANDIDATES} == {
-        (200, 30), (500, 50), (1000, 100), (2000, 200)}
+        (200, 30), (500, 50), (1000, 100), (2000, 200), (4000, 400)}
     assert {c.lr for c in CANDIDATES} == {0.01, 0.003}
     assert all(c.patience == max(30, c.max_epochs // 10) for c in CANDIDATES)
-    assert len({c.name for c in CANDIDATES}) == 8
+    assert len({c.name for c in CANDIDATES}) == 10
 
 
 def test_cost_order_is_budget_then_patience_then_article_rate():
     ordem = sorted(CANDIDATES, key=cost_key)
     assert ordem[0] is ARTICLE
     assert ordem[1] == cand(0.003, 200, 30)
-    assert [c.max_epochs for c in ordem] == [200, 200, 500, 500, 1000, 1000, 2000, 2000]
+    assert [c.max_epochs for c in ordem] == [200, 200, 500, 500, 1000, 1000, 2000, 2000,
+                                             4000, 4000]
 
 
 # --- admissibilidade ---------------------------------------------------------------
@@ -125,3 +127,83 @@ def test_same_budget_prefers_the_smaller_patience():
     curta = TrainRecipe(name="p50", max_epochs=500, patience=50, lr=0.003)
     longa = TrainRecipe(name="p100", max_epochs=500, patience=100, lr=0.01)
     assert sorted([longa, curta], key=cost_key) == [curta, longa]
+
+
+# --- o plano B (orientação, 25/11/2026) -----------------------------------------------
+
+def test_the_4000_budget_is_in_the_grid_with_patience_400():
+    for lr in (0.01, 0.003):
+        assert cand(lr, 4000, 400).name == f"lr{lr:g}_e4000_p400"
+
+
+def test_admissible_choice_is_not_plan_b_and_reports_zero_early_stops():
+    out = choose({ARTICLE: res([0.30, 0.31])})
+    assert out["chosen"] is ARTICLE
+    assert out["plan_b"] is False and out["early_stops"] == 0
+
+
+def test_an_admissible_candidate_beats_any_plan_b_candidate():
+    # O plano B só existe quando nenhum é admissível: um admissível pior
+    # no RMSE ainda ganha de um que parou cedo e é muito melhor.
+    longa = cand(0.01, 1000, 100)
+    out = choose({ARTICLE: res([0.10, 0.10], epocas=[10, 150]),
+                  longa: res([0.90, 0.91], epocas=EPOCAS_LONGAS[:2])})
+    assert out["chosen"] == longa and out["plan_b"] is False
+
+
+def test_plan_b_takes_the_fewest_early_stops_and_declares_the_count():
+    media = cand(0.01, 500, 50)
+    out = choose({
+        ARTICLE: res([0.10, 0.10, 0.10], epocas=[10, 20, 150]),  # 2 cedo, o melhor RMSE
+        media: res([0.40, 0.41, 0.42], epocas=[10, 300, 400]),   # 1 cedo
+    })
+    assert out["plan_b"] is True
+    assert out["chosen"] == media and out["early_stops"] == 1
+    assert out["table"][ARTICLE]["early_stops"] == 2
+    assert not out["table"][media]["admissible"]  # continua inadmissível na tabela
+    assert out["limit"] == pytest.approx(0.41 + 0.01 / 3 ** 0.5)
+
+
+def test_plan_b_keeps_the_dsg_filter():
+    # O candidato com menos paradas cedo, mas com a faixa de d_s / g_s do
+    # treino quebrado, não entra no plano B.
+    media = cand(0.01, 500, 50)
+    out = choose({
+        ARTICLE: res([0.30, 0.31], epocas=[10, 20]),                      # 2 cedo, d_s/g_s bom
+        media: res([0.30, 0.31], dsg=[0.001, 0.07], epocas=[10, 300]),    # 1 cedo, faixa 70×
+    })
+    assert out["plan_b"] is True and out["chosen"] is ARTICLE and out["early_stops"] == 2
+
+
+def test_plan_b_tie_goes_to_the_one_se_rule():
+    # Empate na contagem: entre os empatados, o mais barato dentro de um
+    # erro-padrão do melhor; quem tem mais paradas cedo não entra.
+    longa = cand(0.01, 2000, 200)
+    media = cand(0.01, 500, 50)
+    out = choose({
+        longa: res([0.30, 0.32, 0.34], epocas=[10, 900, 1500]),   # 1 cedo, o melhor
+        media: res([0.31, 0.33, 0.35], epocas=[10, 300, 400]),    # 1 cedo, dentro do limite
+        ARTICLE: res([0.01, 0.01, 0.01], epocas=[10, 20, 150]),   # 2 cedo: fora, mesmo o melhor
+    })
+    assert out["plan_b"] is True and out["chosen"] == media and out["early_stops"] == 1
+    assert out["limit"] == pytest.approx(0.32 + 0.02 / 3 ** 0.5)
+    fora = choose({
+        longa: res([0.30, 0.32, 0.34], epocas=[10, 900, 1500]),
+        media: res([0.50, 0.52, 0.54], epocas=[10, 300, 400]),    # fora do limite
+    })
+    assert fora["chosen"] == longa
+
+
+def test_plan_b_without_any_candidate_passing_the_dsg_filter_returns_none():
+    out = choose({ARTICLE: res([0.1, 0.1], dsg=[0.001, 0.07], epocas=[10, 150]),
+                  cand(0.01, 500, 50): res([0.1, 0.1], dsg=[0.0, 0.02])})
+    assert out["chosen"] is None and out["plan_b"] is True
+    assert out["early_stops"] is None and out["limit"] is None and out["edge"] is None
+
+
+def test_plan_b_with_zero_early_stops_is_impossible():
+    # Se algum candidato tem zero paradas cedo e passa no filtro 1, ele é
+    # admissível: o plano B nunca escolhe com contagem zero.
+    out = choose({ARTICLE: res([0.3, 0.3], epocas=[10, 150]),
+                  cand(0.003, 200, 30): res([0.5, 0.5])})
+    assert out["plan_b"] is False and out["early_stops"] == 0

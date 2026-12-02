@@ -24,6 +24,11 @@ Uso:
       exemplo `--sem ipls` no bioprocess, onde ele sozinho leva ~2h30 por
       partição. Rodando de novo sem a opção, só o que falta é rodado.
   python -B rodar_bracos_30_particoes.py resumo <conjunto>
+  `--versao <rótulo>` (nos dois): grava e lê
+      results/bracos_<conjunto>_30_particoes_<rótulo>.csv, sem tocar no CSV
+      sem rótulo. Criado em 30/11/2026 para o piloto refeito (banda 663
+      fora, iPLS com `scale = TRUE` e desempate por bandas), mantendo o
+      piloto antigo, que os testes e a conferência do ensaio usam.
 """
 
 import os
@@ -45,13 +50,20 @@ sys.path.insert(0, str(RAIZ / "src"))
 
 import numpy as np
 
+# `int_num` (só o iPLS) e `bordas` (as chaves `*_edge` com borda, de qualquer
+# braço) entraram em 30/11/2026, para contar a borda dupla do iPLS. Os CSVs
+# gravados antes têm o cabeçalho sem elas, e o script recusa misturar.
 CAMPOS = ["seed_split", "braco", "r2", "rmsep", "rmse_cv", "n_bandas",
-          "n_componentes", "n_ajustes", "tempo_s"]
+          "n_componentes", "n_ajustes", "tempo_s", "int_num", "bordas"]
 ORDEM = ["pls", "ipls", "vip", "gapls", "cars", "cars_fiel"]
 
 
+VERSAO = ""  # `--versao`: sufixo do CSV; vazio é o piloto original
+
+
 def saida(conjunto):
-    return RAIZ / "results" / f"bracos_{conjunto}_30_particoes.csv"
+    sufixo = f"_{VERSAO}" if VERSAO else ""
+    return RAIZ / "results" / f"bracos_{conjunto}_30_particoes{sufixo}.csv"
 
 
 def fabricas():
@@ -92,6 +104,9 @@ def uma_particao(conjunto, s, pular):
             "n_bandas": r.hyperparams.get("n_bands", ds.X.shape[1]),
             "n_componentes": r.hyperparams.get("n_components", ""),
             "n_ajustes": r.n_fits, "tempo_s": f"{r.wall_time:.2f}",
+            "int_num": r.hyperparams.get("int_num", ""),
+            "bordas": ";".join(f"{k}={v}" for k, v in sorted(r.hyperparams.items())
+                               if k.endswith("_edge") and v is not None),
         })
     return s, linhas
 
@@ -111,6 +126,13 @@ def rodar(conjunto, processos, primeira, ultima, sem=()):
                if not alvo <= feitos.get(s, set())]
     p = saida(conjunto)
     novo = not p.exists()
+    if not novo:
+        with open(p, newline="", encoding="utf-8") as f:
+            cabecalho = next(csv.reader(f), [])
+        if cabecalho != CAMPOS:
+            # Acrescentar com outras colunas desalinharia as linhas sem erro.
+            raise SystemExit(f"{p.name} tem as colunas {cabecalho}, e o script grava "
+                             f"{CAMPOS}: use outra --versao")
     print(f"{conjunto}: seed_split {primeira} a {ultima}, {len(tarefas)} partições "
           f"a rodar, {processos} processo(s), {THREADS} thread(s) por processo"
           + (f", sem {', '.join(sorted(sem))}" if sem else ""),
@@ -121,8 +143,14 @@ def rodar(conjunto, processos, primeira, ultima, sem=()):
         if novo:
             w.writeheader()
             f.flush()
+        # Um processo novo por partição (`max_tasks_per_child=1`, 01/12/2026):
+        # reaproveitados, os processos acumulavam memória de uma partição para
+        # a outra no bioprocess (~3,5 GB cada na 1ª leva, 15,6 GB os três na
+        # 2ª) até o OOM do WSL. Nenhum número muda: cada partição já carrega
+        # os dados e fixa as sementes sozinha.
         with ProcessPoolExecutor(max_workers=processos,
-                                 mp_context=mp.get_context("spawn")) as ex:
+                                 mp_context=mp.get_context("spawn"),
+                                 max_tasks_per_child=1) as ex:
             futuros = [ex.submit(uma_particao, conjunto, s, feitos.get(s, set()) | sem)
                        for s in tarefas]
             for fut in as_completed(futuros):
@@ -174,11 +202,15 @@ if __name__ == "__main__":
         i = argv.index("--sem")
         sem.append(argv[i + 1])
         del argv[i:i + 2]
+    if "--versao" in argv:
+        i = argv.index("--versao")
+        VERSAO = argv[i + 1]
+        del argv[i:i + 2]
     if len(argv) >= 3 and argv[1] == "rodar":
         a = argv[3:]
         rodar(argv[2], int(a[0]) if a else 1,
               int(a[1]) if len(a) > 1 else 0, int(a[2]) if len(a) > 2 else 29, sem=sem)
-    elif len(sys.argv) >= 3 and sys.argv[1] == "resumo":
-        resumo(sys.argv[2])
+    elif len(argv) >= 3 and argv[1] == "resumo":
+        resumo(argv[2])
     else:
         sys.exit(__doc__)

@@ -37,7 +37,8 @@ def uma(tarefa):
     conjunto, s = tarefa
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        r = evaluate(IPLSArm(), load(conjunto), seed_split=s, seed_algo=0)
+        # scale=False e o desempate antigo: o iPLS como era quando esta conferência rodou (antes de 30/11/2026)
+        r = evaluate(IPLSArm(scale=False, tie_break="smallest_int_num"), load(conjunto), seed_split=s, seed_algo=0)
     h = r.hyperparams
     return {"conjunto": conjunto, "seed_split": s, "int_num": h["int_num"],
             "borda": h["int_num_edge"] or "", "n_bandas": h["n_bands"], "r2": f"{r.r2:.6f}"}

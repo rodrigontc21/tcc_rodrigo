@@ -19,13 +19,43 @@ from dataclasses import dataclass
 import numpy as np
 from sklearn.cross_decomposition import PLSRegression
 
-from tcc.arms.base import Budget, CVFolds, grid_edge, warn_edge
+from tcc.arms.base import (
+    Budget,
+    CVFolds,
+    FitRowsModel,
+    fewest_bands_within_one_se,
+    grid_edge,
+    warn_edge,
+)
 from tcc.arms.pls import PLSArm
 
 # Faixa de candidatos declarada a priori no ADR 012, igual nos quatro
 # conjuntos. A largura do intervalo varia com p, e isso é deliberado: o
 # número de intervalos é o parâmetro ajustável, não a largura.
 DEFAULT_INT_NUM_CANDIDATES = (10, 15, 20, 25, 30)
+
+# Escalonamento com que o mdatools pontua os intervalos (pergunta 13).
+# Orientação, 25/11/2026: alinhar o seletor ao regressor, que autoescala
+# (`PLSRegression`). O default do pacote (`scale = FALSE`) movia o Jaccard
+# da seleção em 0,63 no Tecator, e a H5 é sobre esse Jaccard. "Preferir
+# implementação estabelecida" quer dizer o algoritmo dela, não o default de
+# pré-processamento. Os números de iPLS gravados antes de 30/11/2026 são
+# com `scale = FALSE`.
+SCALE = True
+
+# Critério de componentes DENTRO da busca de intervalos (pergunta 10). O
+# mdatools só oferece "min" e "wold", não a regra de um erro-padrão dos
+# outros braços; alinhar exigiria reimplementar a busca do pacote. Orientação,
+# 25/11/2026: ficar com o "min" e declarar a inconsistência ("alinhe o que é
+# barato, declare o que não é"). Passado explicitamente desde 30/11, com o
+# mesmo resultado do default do pacote, para não depender dele.
+NCOMP_SELCRIT = "min"
+
+# Desempate entre os candidatos de `int_num` dentro de um erro-padrão do
+# mínimo (pergunta 12). O primeiro é o em vigor desde 30/11/2026 (orientação,
+# 25/11): o de menos bandas retidas. O segundo, o menor `int_num`, só existe
+# para reproduzir os números gravados antes disso.
+TIE_BREAKS = ("fewest_bands", "smallest_int_num")
 
 
 def _r():
@@ -70,7 +100,7 @@ def _select_intervals(
     segments: np.ndarray,
     int_num: int,
     glob_ncomp: int,
-    scale: bool = False,
+    scale: bool = SCALE,
 ) -> tuple[set[int], int, int]:
     """Uma execução do `mdatools::ipls`.
 
@@ -78,10 +108,10 @@ def _select_intervals(
     Índices convertidos de 1-based (R) para 0-based (Python) na saída.
 
     `scale` controla o escalonamento por coluna que o mdatools usa para
-    pontuar os intervalos. O default `False` é o do pacote; o
-    `PLSRegression` que ajusta o modelo final autoescala. Ou seja, seletor
-    e regressor otimizam geometrias diferentes — ver a seção
-    "Escalonamento" do ADR 012 e a pergunta 13.
+    pontuar os intervalos. O padrão é `SCALE` (True, orientação de
+    25/11/2026), a mesma geometria do `PLSRegression` que ajusta o modelo
+    final; o default do pacote é `False` — ver a seção "Escalonamento" do
+    ADR 012 e a pergunta 13.
 
     O segundo valor existe porque contar 1 por chamada tornaria o `n_fits`
     do iPLS incomparável com o do PLS — uma auditoria em 28/09/2026 mediu
@@ -137,6 +167,7 @@ def _select_intervals(
             "cv": segments_r,
             "silent": True,
             "scale": scale,
+            "ncomp.selcrit": NCOMP_SELCRIT,
         },
     )
     selected = np.asarray(model.rx2("var.selected"), dtype=int)
@@ -195,6 +226,20 @@ def _fit_pls(X: np.ndarray, y: np.ndarray, bands: set[int], n_components: int):
     return model, columns, n_components
 
 
+def _fit_rows_model(X_train, y_train, cv_folds: CVFolds, fold0_bands: set[int],
+                    n_components: int, budget: Budget) -> FitRowsModel:
+    """O modelo nas linhas das redes (`FitRowsModel`): as bandas que a busca
+    escolheu na fold 0 e o PLS do projeto ajustado só em `cv_folds[0][0]`,
+    o mesmo modelo que a busca pontuou nessa fold. Um ajuste a mais."""
+    if not fold0_bands:
+        raise ValueError("a seleção da fold 0 está vazia")
+    fit_idx = cv_folds[0][0]
+    model, columns, n_components = _fit_pls(X_train[fit_idx], y_train[fit_idx],
+                                            fold0_bands, n_components)
+    budget.increment()
+    return FitRowsModel(model=model, columns=columns, n_components=n_components)
+
+
 @dataclass(frozen=True)
 class _FittedIPLSArm:
     _model: PLSRegression
@@ -202,9 +247,15 @@ class _FittedIPLSArm:
     _hyperparams: dict
     _rmse_cv: float
     _cv_selections: list[set[int]]
+    _fit_rows: FitRowsModel
 
     def predict(self, X: np.ndarray) -> np.ndarray:
         return np.asarray(self._model.predict(X[:, self._columns])).ravel()
+
+    @property
+    def fit_rows_model(self) -> FitRowsModel:
+        """O modelo nas 4 folds das redes (`FitRowsModel`)."""
+        return self._fit_rows
 
     @property
     def band_scores(self) -> np.ndarray | None:
@@ -252,15 +303,27 @@ class IPLSArm:
         int_num: int | None = None,
         glob_ncomp: int | None = None,
         candidates: tuple[int, ...] = DEFAULT_INT_NUM_CANDIDATES,
+        scale: bool = SCALE,
+        tie_break: str = "fewest_bands",
     ):
+        if tie_break not in TIE_BREAKS:
+            raise ValueError(f"desempate {tie_break!r}; os desempates são {TIE_BREAKS}")
         self._fixed_int_num = int_num
         self._fixed_glob_ncomp = glob_ncomp
         self._candidates = candidates
+        self._scale = scale
+        self._tie_break = tie_break
         parts = []
         if int_num is not None:
             parts.append(f"int_num={int_num}")
         if glob_ncomp is not None:
             parts.append(f"glob_ncomp={glob_ncomp}")
+        if scale != SCALE:
+            # Outro escalonamento vai no nome, para os resultados das duas
+            # versões nunca se confundirem (como a receita das redes).
+            parts.append(f"scale={scale}")
+        if tie_break != TIE_BREAKS[0]:
+            parts.append(f"tie_break={tie_break}")
         self.name = "ipls" if not parts else f"ipls({', '.join(parts)})"
 
     def _global_ncomp(
@@ -308,6 +371,7 @@ class IPLSArm:
                 segments,
                 int_num,
                 glob_ncomp,
+                scale=self._scale,
             )
             selections.append(bands)
             budget.increment(n_inner_fits)
@@ -329,23 +393,28 @@ class IPLSArm:
             selections = self._fold_selections(
                 X_train, y_train, cv_folds, int_num, glob_ncomp, budget
             )
-            edge = None
+            edge = bands_edge = None
         else:
-            int_num, rmse_cv, selections = self._search(
+            int_num, rmse_cv, selections, (bands_edge, chosen_bands) = self._search(
                 X_train, y_train, cv_folds, glob_ncomp, budget
             )
+            # Aviso de borda duplo (orientação, 25/11/2026): o `int_num` no
+            # extremo da grade, e o número de bandas no menor disponível.
             edge = grid_edge(int_num, self._candidates)
             warn_edge(self.name, "int_num", int_num, edge)
+            warn_edge(self.name, "bandas retidas (média nas folds)",
+                      f"{chosen_bands:g}, o menor entre os candidatos", bands_edge)
 
         segments = _segments_from_folds(len(y_train), cv_folds)
         final_bands, n_final_fits, executed_int_num = _select_intervals(
-            X_train, y_train, segments, int_num, glob_ncomp
+            X_train, y_train, segments, int_num, glob_ncomp, scale=self._scale
         )
         budget.increment(n_final_fits)
         model, columns, n_components = _fit_pls(
             X_train, y_train, final_bands, glob_ncomp
         )
         budget.increment()  # o ajuste do modelo entregue
+        rows = _fit_rows_model(X_train, y_train, cv_folds, selections[0], glob_ncomp, budget)
 
         return _FittedIPLSArm(
             _model=model,
@@ -357,13 +426,19 @@ class IPLSArm:
                 # primeiro e o experimento roda o segundo.
                 "int_num": int_num,
                 "int_num_edge": edge,  # escolha na borda da grade (16/11)
+                # o escolhido tem o menor número de bandas entre os
+                # candidatos (25/11); None sem busca
+                "n_bands_edge": bands_edge,
                 "int_num_executed": executed_int_num,
                 "glob_ncomp": glob_ncomp,
+                "scale": self._scale,  # escalonamento da seleção (25/11)
+                "tie_break": self._tie_break,  # desempate do int_num (25/11)
                 "n_components": n_components,
                 "n_bands": len(columns),
             },
             _rmse_cv=rmse_cv,
             _cv_selections=selections,
+            _fit_rows=rows,
         )
 
     def _search(
@@ -382,9 +457,17 @@ class IPLSArm:
         (só com `fold_train`), ajusta o PLS do projeto nessas bandas e
         pontua em `fold_val`. A seleção nunca enxerga a partição de
         validação, que é a armadilha central do Estágio 2.
+
+        **O desempate (orientação, 25/11/2026; pergunta 12):** entre os
+        candidatos dentro de um erro-padrão do mínimo, fica o que retém
+        **menos bandas** (média nas folds), a regra do GA-PLS e do CARS. Até
+        30/11 ficava o menor `int_num`, que retém mais bandas, e a relação
+        entre `int_num` e bandas nem é monótona (no Tecator, 15 intervalos
+        retinham 35 bandas, mais que os 30 de 10).
         """
         mean_rmse = np.empty(len(self._candidates))
         se_rmse = np.empty(len(self._candidates))
+        mean_bands = np.empty(len(self._candidates))
         per_candidate: list[list[set[int]]] = []
 
         for i, int_num in enumerate(self._candidates):
@@ -409,18 +492,25 @@ class IPLSArm:
                 if len(fold_rmses) > 1
                 else 0.0
             )
+            mean_bands[i] = np.mean([len(s) for s in selections])
             per_candidate.append(selections)
 
-        i_min = int(np.argmin(mean_rmse))
-        threshold = mean_rmse[i_min] + se_rmse[i_min]
-        # Candidatos em ordem crescente: o primeiro dentro do limiar é o
-        # MENOS intervalos, ou seja, o modelo mais parcimonioso ainda
-        # indistinguível do melhor.
-        i_chosen = int(np.argmax(mean_rmse <= threshold))
+        if self._tie_break == "fewest_bands":
+            i_chosen = fewest_bands_within_one_se(mean_rmse, se_rmse, mean_bands)
+        else:
+            # Regra até 30/11/2026, só para reproduzir números antigos: o
+            # primeiro candidato (menor `int_num`) dentro do limite.
+            i_min = int(np.argmin(mean_rmse))
+            i_chosen = int(np.argmax(mean_rmse <= mean_rmse[i_min] + se_rmse[i_min]))
+        # A segunda metade do aviso de borda (orientação, 25/11/2026): o
+        # escolhido retém o menor número de bandas entre todos os
+        # candidatos, ou seja, a parcimônia bateu no limite da grade.
+        bands_edge = "inferior" if mean_bands[i_chosen] <= mean_bands.min() else None
         return (
             self._candidates[i_chosen],
             float(mean_rmse[i_chosen]),
             per_candidate[i_chosen],
+            (bands_edge, float(mean_bands[i_chosen])),
         )
 
 

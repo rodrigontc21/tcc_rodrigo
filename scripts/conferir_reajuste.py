@@ -12,6 +12,11 @@ artigo:
                dropout. Proposta, não adotada.
 Mede o R² de teste das três. Confere que (b) daqui é igual ao braço.
 
+Desde 26/11/2026 o reajuste saiu do braço (orientação, 25/11): o braço é o
+(a), e a coluna `b_igual_ao_braco` dá False se o script rodar de novo. O CSV
+gravado é de quando o braço era o (b). Conferido na `seed_split` 0 do
+Tecator: (a) e (b) iguais aos gravados, e o braço igual ao (a).
+
 Piloto: decisão de método, nada daqui entra no texto.
 
 Uso: python -B conferir_reajuste.py [processos]

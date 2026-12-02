@@ -50,7 +50,9 @@ def main():
     ds = load("tecator")
     k = paired_k(res)
 
-    dec = decompose(res)
+    # A grade do piloto foi gravada antes de 27/11/2026: só tem o modelo de
+    # 100% dos clássicos.
+    dec = decompose(res, model="full")
     # média, não mediana: só a média é aditiva (A1 + soma das médias = média do B4)
     med = {t: float(np.mean(list(dec[t].values()))) for t in ("nao_lin", "ponderacao", "aprendizado", "prior")}
     a1 = float(np.mean([r.r2 for r in res if r.arm_name == ARMS["A1"]]))
@@ -64,7 +66,7 @@ def main():
         .savefig(SAIDA / "2_equivalencia.png", dpi=150, bbox_inches="tight")
 
     rep = reproducibility(res, k=k, axis="seed_split")
-    pts = {a: (float(np.median(list(paired_differences(res, a, "pls_full").values()))),
+    pts = {a: (float(np.median(list(paired_differences(res, a, "pls_full", model="full").values()))),
                rep[("tecator", a)]) for a in SELECAO}
     F.performance_vs_reproducibility(pts, neural=REDE,
                                      title="Desempenho × reprodutibilidade (Tecator, piloto)") \

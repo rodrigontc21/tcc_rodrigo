@@ -16,6 +16,12 @@ ele e não entra na soma.
 O B4 aqui é o B4-limpo (`gate_prior`), como o PROTOCOLO manda onde diz só
 "B4"; o B4-fiel serve à comparação com o artigo.
 
+**Qual modelo (orientação, 25/11/2026):** por padrão, o de cada braço nas
+linhas de ajuste das redes (`model="fit_rows"`, os campos `*_fit_rows` do
+`Result`): todo modelo comparado viu as mesmas linhas, e todo Δ fica exato.
+O de 100% do treino dos clássicos (`model="full"`) é reportado ao lado, e
+é o único que resultados gravados antes de 27/11/2026 têm.
+
 **Equivalência (TOST):** dois testes t unilaterais sobre as diferenças
 pareadas contra ±δ. "Equivalente" só se os dois rejeitarem, o que é o
 mesmo que o intervalo de confiança de 1 − 2α ficar dentro de (−δ, δ). O
@@ -44,37 +50,56 @@ TERMS = {
     "prior": ("B4", "B3"),
 }
 ADDITIVE = ("nao_lin", "ponderacao", "aprendizado")
+MODELS = ("fit_rows", "full")
 
 
-def _table(results: Iterable, metric: str) -> dict:
-    """{(conjunto, seed_split): {braço: valor}}, recusando repetição."""
+def _table(results: Iterable, metric: str, model: str, arms: set[str]) -> dict:
+    """{(conjunto, seed_split): {braço: valor}} dos braços em `arms`, recusando
+    repetição.
+
+    Com `model="fit_rows"` lê o campo `{metric}_fit_rows`; com "full", o
+    `metric` do modelo de 100%. Valor ausente num braço usado é erro, nunca
+    troca de modelo em silêncio; os braços fora da conta nem são lidos (o
+    `MeanArm`, por exemplo, não tem o modelo das linhas)."""
+    if model not in MODELS:
+        raise ValueError(f"model deve ser um de {MODELS}")
+    field = f"{metric}_fit_rows" if model == "fit_rows" else metric
     t: dict = defaultdict(dict)
     for r in results:
+        if r.arm_name not in arms:
+            continue
         key = (r.dataset_name, r.seed_split)
         if r.arm_name in t[key]:
             # Mais de um seed_algo na mesma célula: como reduzir é a pergunta
             # 8 do protocolo, ainda aberta. Não se decide em silêncio aqui.
             raise ValueError(f"{r.arm_name} repetido em {key}: reduza seed_algo antes")
-        t[key][r.arm_name] = float(getattr(r, metric))
+        value = getattr(r, field, None)
+        if value is None:
+            raise ValueError(f"{r.arm_name} em {key} sem {field}: resultado gravado antes "
+                             f"de 27/11/2026, ou braço sem esse modelo; use model='full' "
+                             f"para o modelo de 100%")
+        t[key][r.arm_name] = float(value)
     return t
 
 
 def paired_differences(results: Iterable, arm_a: str, arm_b: str,
-                       metric: str = "r2") -> dict:
+                       metric: str = "r2", model: str = "fit_rows") -> dict:
     """{(conjunto, seed_split): m(a) − m(b)}, só onde os dois existem."""
-    t = _table(results, metric)
+    t = _table(results, metric, model, {arm_a, arm_b})
     return {k: v[arm_a] - v[arm_b] for k, v in t.items() if arm_a in v and arm_b in v}
 
 
-def decompose(results: Iterable, metric: str = "r2", arms: dict = ARMS) -> dict:
+def decompose(results: Iterable, metric: str = "r2", arms: dict = ARMS,
+              model: str = "fit_rows") -> dict:
     """Os quatro termos por (conjunto, seed_split), mais B4 − A1.
 
     Só entram as partições com os cinco braços: uma partição incompleta sai
     de todos os termos, nunca só dos que faltam, para todos os termos
     ficarem sobre as mesmas partições. As que saíram vão em "excluidas".
+    `model` escolhe o modelo de cada braço (ver o cabeçalho do módulo).
     """
-    t = _table(results, metric)
     names = {role: arms[role] for role in ("A1", "B1", "B2", "B3", "B4")}
+    t = _table(results, metric, model, set(names.values()))
     out: dict = {term: {} for term in TERMS}
     out["total"] = {}
     out["excluidas"] = []

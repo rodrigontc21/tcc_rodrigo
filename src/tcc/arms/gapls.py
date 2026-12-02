@@ -20,8 +20,15 @@ from dataclasses import dataclass
 import numpy as np
 from sklearn.cross_decomposition import PLSRegression
 
-from tcc.arms.base import Budget, CVFolds, grid_edge, warn_edge
-from tcc.arms.ipls import _fit_pls, _inner_folds
+from tcc.arms.base import (
+    Budget,
+    CVFolds,
+    FitRowsModel,
+    fewest_bands_within_one_se,
+    grid_edge,
+    warn_edge,
+)
+from tcc.arms.ipls import _fit_pls, _fit_rows_model, _inner_folds
 from tcc.arms.pls import PLSArm
 
 # (tamanho da população, máximo de gerações), declarados a priori no ADR 015.
@@ -115,9 +122,15 @@ class _FittedGAPLSArm:
     _hyperparams: dict
     _rmse_cv: float
     _cv_selections: list[set[int]]
+    _fit_rows: FitRowsModel
 
     def predict(self, X: np.ndarray) -> np.ndarray:
         return np.asarray(self._model.predict(X[:, self._columns])).ravel()
+
+    @property
+    def fit_rows_model(self) -> FitRowsModel:
+        """O modelo nas 4 folds das redes (`FitRowsModel`)."""
+        return self._fit_rows
 
     @property
     def band_scores(self) -> np.ndarray | None:
@@ -285,6 +298,7 @@ class GAPLSArm:
         )
         model, columns, refit_ncomp = _fit_pls(X_train, y_train, final_bands, n_components)
         budget.increment()
+        rows = _fit_rows_model(X_train, y_train, cv_folds, selections[0], n_components, budget)
 
         return _FittedGAPLSArm(
             _model=model,
@@ -299,6 +313,7 @@ class GAPLSArm:
             },
             _rmse_cv=rmse_cv,
             _cv_selections=selections,
+            _fit_rows=rows,
         )
 
     def _search(self, X_train, y_train, cv_folds, n_components, seeds, budget):
@@ -334,9 +349,6 @@ class GAPLSArm:
         return tuple(self._candidates[i_chosen]), float(mean_rmse[i_chosen]), per_candidate[i_chosen]
 
 
-def _fewest_bands_within_one_se(mean_rmse, se_rmse, mean_bands) -> int:
-    """Entre os candidatos com RMSE médio dentro de um erro-padrão do
-    mínimo, o de menos bandas em média; em empate, o primeiro."""
-    i_min = int(np.argmin(mean_rmse))
-    within = np.flatnonzero(mean_rmse <= mean_rmse[i_min] + se_rmse[i_min])
-    return int(within[np.argmin(mean_bands[within])])
+# A regra mora em `tcc.arms.base` desde 30/11/2026, para o iPLS também
+# usá-la sem importar este módulo (que importa o iPLS); o nome antigo fica.
+_fewest_bands_within_one_se = fewest_bands_within_one_se

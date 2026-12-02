@@ -24,6 +24,12 @@ class Result:
     `eq=False` pelo mesmo motivo de `Dataset`: há campos array (`y_pred`,
     `test_idx`, `band_scores`) cuja comparação por `==` seria ambígua no
     `__eq__` gerado por padrão.
+
+    Os campos `*_fit_rows` são do modelo nas linhas de ajuste das redes, as
+    4 folds sem a de parada (orientação, 25/11/2026; `FitRowsModel`): nos
+    clássicos, o modelo ao lado do de 100%; nas redes, o próprio modelo
+    entregue. São o que a decomposição usa. `None` em braço sem esse modelo
+    (`MeanArm`) e em resultado gravado antes de 27/11/2026.
     """
 
     r2: float
@@ -40,6 +46,10 @@ class Result:
     dataset_name: str
     seed_split: int
     seed_algo: int
+    r2_fit_rows: float | None = None
+    rmsep_fit_rows: float | None = None
+    y_pred_fit_rows: np.ndarray | None = None
+    selection_fit_rows: set[int] | None = None
 
 
 class IdentityPreprocessor:
@@ -239,6 +249,19 @@ def evaluate(
         arm, X_train, y_train, X_test, y_test, cv_folds, algo_rng
     )
 
+    # O modelo nas linhas das redes, no mesmo teste externo (orientação,
+    # 25/11/2026). Fora do `wall_time`: é uma predição, não um ajuste.
+    rows = getattr(fitted, "fit_rows_model", None)
+    fit_rows = {}
+    if rows is not None:
+        y_pred_rows = rows.predict(X_test)
+        fit_rows = {
+            "r2_fit_rows": float(r2_score(y_test, y_pred_rows)),
+            "rmsep_fit_rows": float(np.sqrt(np.mean((y_test - y_pred_rows) ** 2))),
+            "y_pred_fit_rows": y_pred_rows,
+            "selection_fit_rows": rows.selection,
+        }
+
     return Result(
         r2=r2,
         rmsep=rmsep,
@@ -257,4 +280,5 @@ def evaluate(
         dataset_name=dataset.name,
         seed_split=seed_split,
         seed_algo=seed_algo,
+        **fit_rows,
     )

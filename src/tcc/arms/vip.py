@@ -17,8 +17,8 @@ from dataclasses import dataclass
 import numpy as np
 from sklearn.cross_decomposition import PLSRegression
 
-from tcc.arms.base import Budget, CVFolds, grid_edge, warn_edge
-from tcc.arms.ipls import _fit_pls
+from tcc.arms.base import Budget, CVFolds, FitRowsModel, grid_edge, warn_edge
+from tcc.arms.ipls import _fit_pls, _fit_rows_model
 from tcc.arms.pls import PLSArm
 
 # Faixa declarada no ADR 014, igual nos quatro conjuntos. O 1,0 é a
@@ -59,9 +59,15 @@ class _FittedVIPArm:
     _hyperparams: dict
     _rmse_cv: float
     _cv_selections: list[set[int]]
+    _fit_rows: FitRowsModel
 
     def predict(self, X: np.ndarray) -> np.ndarray:
         return np.asarray(self._model.predict(X[:, self._columns])).ravel()
+
+    @property
+    def fit_rows_model(self) -> FitRowsModel:
+        """O modelo nas 4 folds das redes (`FitRowsModel`)."""
+        return self._fit_rows
 
     @property
     def band_scores(self) -> np.ndarray | None:
@@ -169,6 +175,7 @@ class VIPArm:
             X_train, y_train, final_bands, n_components
         )
         budget.increment()
+        rows = _fit_rows_model(X_train, y_train, cv_folds, selections[0], n_components, budget)
 
         return _FittedVIPArm(
             _model=model,
@@ -183,6 +190,7 @@ class VIPArm:
             },
             _rmse_cv=rmse_cv,
             _cv_selections=selections,
+            _fit_rows=rows,
         )
 
     def _search(self, X_train, y_train, cv_folds, vips, n_components, budget):

@@ -19,13 +19,28 @@ from tcc.decomposition import (
 )
 
 
+_SAME = object()  # sentinela: o modelo das linhas igual ao de 100%
+
+
 @dataclass
 class R:
+    """Resultado sintético. Sem dizer nada, o modelo nas linhas das redes
+    tem as mesmas métricas do de 100% (como nas redes); `None` explícito é
+    resultado sem esse modelo."""
+
     dataset_name: str
     seed_split: int
     arm_name: str
     r2: float
     rmsep: float = 0.0
+    r2_fit_rows: float | None = _SAME
+    rmsep_fit_rows: float | None = _SAME
+
+    def __post_init__(self):
+        if self.r2_fit_rows is _SAME:
+            self.r2_fit_rows = self.r2
+        if self.rmsep_fit_rows is _SAME:
+            self.rmsep_fit_rows = self.rmsep
 
 
 def grid(rng, datasets=("d1", "d2"), seeds=range(10)):
@@ -81,6 +96,43 @@ def test_marginal_means_break_the_pairing():
             - np.mean([r.r2 for r in rs if r.arm_name == "pls_full"]))
     assert pareada == pytest.approx(np.mean(list(decompose(rs)["nao_lin"].values())))
     assert pareada != pytest.approx(marg)
+
+
+def test_the_fit_rows_model_is_the_default_and_full_is_the_other():
+    # Orientação, 25/11/2026: a decomposição usa o modelo de cada braço nas
+    # linhas das redes. Só o A1 (clássico) tem os dois modelos diferentes.
+    vals = {"pls_full": 0.90, "mlp_full": 0.80, "mlp_weighted": 0.85,
+            "gate_uniform": 0.70, "gate_prior": 0.86}
+    rs = [R("d", 0, a, v, r2_fit_rows=0.88 if a == "pls_full" else v) for a, v in vals.items()]
+    k = ("d", 0)
+    assert decompose(rs)["nao_lin"][k] == pytest.approx(0.80 - 0.88)
+    assert decompose(rs)["total"][k] == pytest.approx(0.86 - 0.88)
+    assert decompose(rs, model="full")["nao_lin"][k] == pytest.approx(0.80 - 0.90)
+    assert paired_differences(rs, "mlp_full", "pls_full")[k] == pytest.approx(-0.08)
+    assert paired_differences(rs, "mlp_full", "pls_full", model="full")[k] == pytest.approx(-0.10)
+    for model in ("fit_rows", "full"):
+        assert additive_identity_gap(decompose(rs, model=model)) < 1e-12
+
+
+def test_missing_fit_rows_model_is_an_error_not_a_fallback():
+    # Resultado gravado antes de 27/11/2026: sem o campo, nunca usar o de
+    # 100% em silêncio.
+    rs = [R("d", 0, a, 0.9) for a in ARMS.values()]
+    rs[0] = R("d", 0, ARMS["A1"], 0.9, r2_fit_rows=None)
+    with pytest.raises(ValueError, match="model='full'"):
+        decompose(rs)
+    assert decompose(rs, model="full")["total"][("d", 0)] == 0.0
+    with pytest.raises(ValueError):
+        decompose(rs, model="outro")
+
+
+def test_an_arm_outside_the_decomposition_without_fit_rows_is_ignored():
+    # O MeanArm (e qualquer braço fora da conta) não tem o modelo das linhas:
+    # estar no mesmo conjunto de resultados não pode derrubar a decomposição.
+    rs = [R("d", 0, a, 0.9) for a in ARMS.values()]
+    rs.append(R("d", 0, "mean", 0.0, r2_fit_rows=None))
+    assert decompose(rs)["total"][("d", 0)] == 0.0
+    assert paired_differences(rs, "mlp_full", "pls_full") == {("d", 0): 0.0}
 
 
 def test_repeated_cell_is_an_error():

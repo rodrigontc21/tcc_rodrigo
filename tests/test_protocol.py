@@ -128,6 +128,42 @@ def test_mean_arm_produces_valid_result(tecator):
     assert result.seed_algo == 0
 
 
+def test_evaluate_reports_the_fit_rows_model(tecator):
+    """O modelo nas linhas das redes no `Result` (orientação, 25/11/2026).
+
+    Clássico: o PLS de 80% dá o R² medido por fora em 26/11
+    (`scripts/medir_classicos_80_100.py`, coluna `r2_a` do PLS, que nele é
+    igual à (b)) e é outro modelo, com outras predições. Rede: o próprio
+    modelo entregue. `MeanArm`: não tem esse modelo, e fica None."""
+    import csv
+    from pathlib import Path
+
+    from sklearn.metrics import r2_score
+
+    from tcc.arms.gate import gate_uniform
+
+    raiz = Path(__file__).resolve().parents[1]
+    with open(raiz / "results/medida_classicos_80_100.csv", encoding="utf-8") as fh:
+        medido = {(l["conjunto"], l["braco"]): l for l in csv.DictReader(fh)}
+
+    pls = evaluate(PLSArm(), tecator, seed_split=0, seed_algo=0)
+    y_test = tecator.y[pls.test_idx]
+    assert f"{pls.r2_fit_rows:.6f}" == medido[("tecator", "pls_full")]["r2_a"]
+    assert f"{pls.r2:.6f}" == medido[("tecator", "pls_full")]["r2_100"]
+    assert pls.r2_fit_rows == pytest.approx(r2_score(y_test, pls.y_pred_fit_rows), abs=1e-15)
+    assert pls.rmsep_fit_rows == pytest.approx(
+        np.sqrt(np.mean((y_test - pls.y_pred_fit_rows) ** 2)), abs=1e-15)
+    assert not np.array_equal(pls.y_pred_fit_rows, pls.y_pred)
+    assert pls.selection_fit_rows is None
+
+    rede = evaluate(gate_uniform(), tecator, seed_split=0, seed_algo=0)
+    np.testing.assert_array_equal(rede.y_pred_fit_rows, rede.y_pred)
+    assert rede.r2_fit_rows == rede.r2 and rede.rmsep_fit_rows == rede.rmsep
+
+    media = evaluate(MeanArm(), tecator, seed_split=0, seed_algo=0)
+    assert media.r2_fit_rows is None and media.y_pred_fit_rows is None
+
+
 def test_evaluate_applies_snv_by_default(tecator):
     """O pré-processamento do protocolo chega de fato ao braço.
 

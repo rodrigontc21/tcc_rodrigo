@@ -163,7 +163,7 @@ def cadeia():
                 "mlp_weighted": 0.835, "gate_uniform": 0.630, "gate_prior": 0.867}
     for nome, v in esperado.items():
         print(f"  Jaccard {nome:<15} executor {rep[('tecator', nome)]:.3f}   antes {v:.3f}")
-    dec = decompose(res)
+    dec = decompose(res, model="full")  # grade gravada antes de 27/11/2026
     print(f"decomposição: {len(dec['total'])} partições, identidade aditiva "
           f"{additive_identity_gap(dec):.1e}")
     for termo, antes in (("nao_lin", 0.0013), ("ponderacao", 0.0075),

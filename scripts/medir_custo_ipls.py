@@ -25,7 +25,8 @@ ds = load(nome)
 print(f"{nome}: X {ds.X.shape}", flush=True)
 
 linhas = []
-for arm in (PLSArm(), IPLSArm()):
+# scale=False e o desempate antigo: o iPLS como era quando esta medida rodou (antes de 30/11/2026)
+for arm in (PLSArm(), IPLSArm(scale=False, tie_break="smallest_int_num")):
     r = evaluate(arm, ds, seed_split=0, seed_algo=0)
     linhas.append(r)
     print(f"  {r.arm_name:<10} R2 {r.r2:.4f}  RMSEP {r.rmsep:.4f}  n_fits {r.n_fits:>7}  "

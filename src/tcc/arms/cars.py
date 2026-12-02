@@ -32,9 +32,9 @@ from dataclasses import dataclass
 import numpy as np
 from sklearn.cross_decomposition import PLSRegression
 
-from tcc.arms.base import Budget, CVFolds
+from tcc.arms.base import Budget, CVFolds, FitRowsModel
 from tcc.arms.gapls import _fewest_bands_within_one_se
-from tcc.arms.ipls import _fit_pls, _inner_folds
+from tcc.arms.ipls import _fit_pls, _fit_rows_model, _inner_folds
 from tcc.arms.pls import PLSArm
 
 # (N, razão de amostragem, fator do teto), declarados a priori no ADR 016.
@@ -212,9 +212,15 @@ class _FittedCARSArm:
     _hyperparams: dict
     _rmse_cv: float
     _cv_selections: list[set[int]]
+    _fit_rows: FitRowsModel
 
     def predict(self, X: np.ndarray) -> np.ndarray:
         return np.asarray(self._model.predict(X[:, self._columns])).ravel()
+
+    @property
+    def fit_rows_model(self) -> FitRowsModel:
+        """O modelo nas 4 folds das redes (`FitRowsModel`)."""
+        return self._fit_rows
 
     @property
     def band_scores(self) -> np.ndarray | None:
@@ -355,6 +361,21 @@ class CARSArm:
             )
         budget.increment()
 
+        # O modelo nas linhas das redes: o subconjunto e os componentes que o
+        # CARS da fold 0 escolheu, com o PLS de cada modo (o mesmo que a busca
+        # pontua nessa fold, no modo protocolo).
+        run0 = runs[0]
+        ncomp0 = int(run0.n_components[run0.best])
+        if self._mode == "fiel":
+            fit_idx = cv_folds[0][0]
+            cols0 = np.sort(run0.subsets[run0.best])
+            rows = FitRowsModel(
+                model=_centered_pls(X_train[np.ix_(fit_idx, cols0)], y_train[fit_idx], ncomp0),
+                columns=cols0, n_components=ncomp0)
+            budget.increment()
+        else:
+            rows = _fit_rows_model(X_train, y_train, cv_folds, run0.selection, ncomp0, budget)
+
         return _FittedCARSArm(
             _model=model,
             _columns=columns,
@@ -373,6 +394,7 @@ class CARSArm:
             },
             _rmse_cv=rmse_cv,
             _cv_selections=selections,
+            _fit_rows=rows,
         )
 
     def _search(self, X_train, y_train, cv_folds, base, seeds, budget):

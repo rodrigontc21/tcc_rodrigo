@@ -70,7 +70,8 @@ def fold_zero():
 
 def one_call(X, y, segments, int_num):
     t0 = time.perf_counter()
-    bands, n_fits, executed = _select_intervals(X, y, segments, int_num, GLOB_NCOMP)
+    # scale=False: o iPLS como era no perfil de 04/11 (antes de 30/11/2026)
+    bands, n_fits, executed = _select_intervals(X, y, segments, int_num, GLOB_NCOMP, scale=False)
     return time.perf_counter() - t0, n_fits, executed, len(bands)
 
 

@@ -31,6 +31,22 @@ def grid_edge(chosen, candidates: Sequence) -> str | None:
     return None
 
 
+def fewest_bands_within_one_se(mean_rmse, se_rmse, mean_bands) -> int:
+    """Entre os candidatos com RMSE médio dentro de um erro-padrão do
+    mínimo, o de menos bandas em média; em empate, o primeiro.
+
+    A regra de desempate dos braços de seleção (GA-PLS e CARS desde
+    outubro; iPLS desde 30/11/2026, orientação de 25/11): a parcimônia
+    medida em bandas retidas, a grandeza de que um método de seleção trata,
+    e não no hiperparâmetro de cada método.
+    """
+    mean_rmse, se_rmse, mean_bands = (np.asarray(a, dtype=float)
+                                      for a in (mean_rmse, se_rmse, mean_bands))
+    i_min = int(np.argmin(mean_rmse))
+    within = np.flatnonzero(mean_rmse <= mean_rmse[i_min] + se_rmse[i_min])
+    return int(within[np.argmin(mean_bands[within])])
+
+
 def warn_edge(arm: str, param: str, chosen, edge: str | None) -> None:
     """Avisa, sem interromper, quando `edge` não é None."""
     if edge is not None:
@@ -58,6 +74,38 @@ class Budget:
 
     def increment(self, k: int = 1) -> None:
         self.n_fits += k
+
+
+@dataclass(frozen=True)
+class FitRowsModel:
+    """O modelo de um braço clássico nas linhas de ajuste das redes.
+
+    Orientação, 25/11/2026: os clássicos entregam também o modelo ajustado
+    nas mesmas linhas que as redes usam, as 4 folds sem a de parada
+    (`cv_folds[0][0]`), e o de 100% do treino fica ao lado. Assim todo
+    modelo entregue vê as mesmas linhas, e a diferença entre os dois
+    modelos clássicos mede o que os 20% retidos custam.
+
+    Opção (b), medida em 26/11 (`scripts/medir_classicos_80_100.py`): a
+    seleção também sai dessas linhas. É a que a busca já fez na fold 0 para
+    o hiperparâmetro escolhido, então custa só o ajuste do PLS. Sem seleção
+    (PLS completo), `columns` é None.
+
+    Nas redes, o modelo entregue já é ajustado nessas linhas: o
+    `fit_rows_model` delas é o próprio modelo, com `n_components` None.
+    """
+
+    model: object
+    columns: np.ndarray | None
+    n_components: int | None
+
+    def predict(self, X: np.ndarray) -> np.ndarray:
+        Xc = X if self.columns is None else X[:, self.columns]
+        return np.asarray(self.model.predict(Xc)).ravel()
+
+    @property
+    def selection(self) -> set[int] | None:
+        return None if self.columns is None else {int(j) for j in self.columns}
 
 
 @runtime_checkable

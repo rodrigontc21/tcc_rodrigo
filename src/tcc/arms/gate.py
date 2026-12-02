@@ -45,7 +45,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from sklearn.feature_selection import f_regression
 
-from tcc.arms.base import Budget, CVFolds
+from tcc.arms.base import Budget, CVFolds, FitRowsModel
 
 TEMPERATURE = 5.0
 HIDDEN = 16
@@ -187,6 +187,12 @@ class _FittedGateArm:
         return out * self._y_std + self._y_mean
 
     @property
+    def fit_rows_model(self) -> FitRowsModel:
+        """O modelo nas linhas de ajuste (`cv_folds[0][0]`): o próprio modelo
+        entregue, que só ajusta nelas (orientação, 25/11/2026)."""
+        return FitRowsModel(model=self, columns=None, n_components=None)
+
+    @property
     def band_scores(self) -> np.ndarray | None:
         return self._band_scores
 
@@ -273,10 +279,12 @@ class GateArm:
         return net, theta0, prior
 
     def _train(self, net: GateNet, Xf: torch.Tensor, yf: torch.Tensor, *, max_epochs: int,
-               stop: tuple[torch.Tensor, torch.Tensor] | None = None) -> dict:
-        """Treina `net` no lugar. Com `stop`, para pela paciência e volta aos
-        pesos da melhor época no conjunto de parada; sem `stop` (o reajuste),
-        roda exatamente `max_epochs` épocas e fica com a última."""
+               stop: tuple[torch.Tensor, torch.Tensor]) -> dict:
+        """Treina `net` no lugar, para pela paciência no conjunto de parada
+        `stop` e volta aos pesos da melhor época.
+
+        O caminho sem conjunto de parada (o reajuste no treino inteiro, de
+        17/11) saiu em 25/11/2026 por decisão da orientação."""
         cfg, rec = self.config, self.recipe
         rest = [prm for n, prm in net.named_parameters() if n != "gates"]
         groups = [{"params": rest, "weight_decay": WEIGHT_DECAY}]
@@ -315,8 +323,6 @@ class GateArm:
                 for idx in chunks:
                     step(Xf[idx], yf[idx])
             epochs = epoch + 1
-            if stop is None:
-                continue
             Xs, ys = stop
             net.eval()
             with torch.no_grad():
@@ -327,10 +333,9 @@ class GateArm:
                 bad += 1
                 if bad >= rec.patience:
                     break
-        if stop is not None:
-            if best_state is None:
-                raise RuntimeError("o RMSE no conjunto de parada nunca foi finito")
-            net.load_state_dict(best_state)
+        if best_state is None:
+            raise RuntimeError("o RMSE no conjunto de parada nunca foi finito")
+        net.load_state_dict(best_state)
         net.eval()
         return {"best": best, "best_epoch": best_epoch, "epochs_run": epochs, "n_steps": n_steps}
 
@@ -342,17 +347,15 @@ class GateArm:
         rng_algo: np.random.Generator,
         budget: Budget,
     ) -> _FittedGateArm:
-        """Dois treinos (orientação, 16/11/2026; ADR 017).
+        """Um treino (orientação, 25/11/2026; ADR 017).
 
-        1. **Parada:** a rede ajusta nas linhas de `fit_idx` e para pela
-           fold de parada, ficando com a melhor época. Daqui saem a melhor
-           época e o `rmse_cv`.
-        2. **Reajuste:** a rede é treinada de novo em **todas** as linhas do
-           treino, com o prior e a padronização recalculados nelas, a mesma
-           semente do torch, e exatamente o número de épocas da melhor época
-           (em lote único, uma época é um passo). É o modelo entregue: as
-           predições, a porta e o `d` saem dele. Sem isso, a rede treinaria
-           em 80% do treino e os clássicos em 100%.
+        A rede ajusta nas linhas de `fit_idx` (as 4 folds sem a de parada),
+        para pela fold de parada e fica com a melhor época. É o modelo
+        entregue: as predições, a porta, o `d` e o `rmse_cv` saem dele.
+
+        O reajuste no treino inteiro (17/11) saiu: medido, piorava a rede.
+        A comparação com os clássicos passa a ser nas mesmas linhas (os
+        clássicos entregam também o modelo nessas 4 folds; passo 2.3).
         """
         cfg = self.config
         fit_idx, stop_idx = cv_folds[0]
@@ -367,32 +370,19 @@ class GateArm:
         Xs = torch.as_tensor((X_stop - x_mean) / x_std, dtype=torch.float32)
         ys = torch.as_tensor((y_stop - y_mean) / y_std, dtype=torch.float32)
 
-        # O reajuste: padronização das linhas todas do treino.
-        a_mean, a_std = _zscore(X_train)
-        ya_mean, ya_std = float(y_all.mean()), float(y_all.std()) or 1.0
-        Xa = torch.as_tensor((X_train - a_mean) / a_std, dtype=torch.float32)
-        ya = torch.as_tensor((y_all - ya_mean) / ya_std, dtype=torch.float32)
-
         p = X_train.shape[1]
         seed = int(rng_algo.integers(2**31 - 1))
         threads = torch.get_num_threads()
         torch.set_num_threads(1)
         try:
-            net, theta0_stop, _ = self.initial_net((X_fit - x_mean) / x_std, y_fit, seed)
+            net, theta0, prior = self.initial_net((X_fit - x_mean) / x_std, y_fit, seed)
             run = self._train(net, Xf, yf, max_epochs=self.recipe.max_epochs, stop=(Xs, ys))
-            budget.increment()
-            theta1_stop = (net.gates.detach().numpy().astype(float).copy()
-                           if cfg.gated else None)
-
-            net, theta0, prior = self.initial_net((X_train - a_mean) / a_std, y_all, seed)
-            refit = self._train(net, Xa, ya, max_epochs=run["best_epoch"])
-            budget.increment()
         finally:
             torch.set_num_threads(threads)
+        budget.increment()
         best, best_epoch, epochs, n_steps = (run["best"], run["best_epoch"], run["epochs_run"],
                                              run["n_steps"])
         rec = self.recipe
-        x_mean, x_std, y_mean_all, y_std_all = a_mean, a_std, ya_mean, ya_std
 
         hyper = {
             "n_bands": p,
@@ -411,21 +401,15 @@ class GateArm:
             "patience": rec.patience,
             "batch_size": rec.batch_size,
             "n_steps": n_steps,  # passos do otimizador, para conferir os mini-lotes
-            "refit_epochs": refit["epochs_run"],  # = best_epoch: o reajuste
-            "refit_steps": refit["n_steps"],
         }
         band_scores = None
         if cfg.gated:
-            # As medidas da porta são do modelo entregue, o reajuste; as do
-            # treino de parada ficam com o prefixo "stop_", para conferência.
             theta1 = net.gates.detach().numpy().astype(float).copy()
             hyper.update(_gate_metrics(theta0, theta1))
-            hyper.update({f"stop_{k}": v for k, v in
-                          _gate_metrics(theta0_stop, theta1_stop).items()})
             band_scores = net.gate_probs().detach().numpy().astype(float)
 
         return _FittedGateArm(
-            _net=net, _x_mean=x_mean, _x_std=x_std, _y_mean=y_mean_all, _y_std=y_std_all,
+            _net=net, _x_mean=x_mean, _x_std=x_std, _y_mean=y_mean, _y_std=y_std,
             _hyperparams=hyper, _rmse_cv=best * y_std, _band_scores=band_scores,
             _theta0=theta0, _prior=prior,
         )

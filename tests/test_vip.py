@@ -181,13 +181,14 @@ def test_threshold_that_empties_a_fold_is_never_chosen(spectral_problem):
 
 def test_budget_counts_every_pls_fit(spectral_problem):
     # Com H fixo: 1 PLS por fold para o VIP, 1 por fold e por limiar na
-    # busca, o PLS do VIP final e o PLS entregue.
+    # busca, o PLS do VIP final, o PLS entregue e o PLS nas linhas das redes
+    # (orientação, 25/11/2026).
     X, y, folds = spectral_problem
     budget = Budget()
     VIPArm(n_components=3, candidates=(0.8, 1.0)).fit(
         X, y, folds, np.random.default_rng(0), budget
     )
-    assert budget.n_fits == len(folds) + 2 * len(folds) + 1 + 1
+    assert budget.n_fits == len(folds) + 2 * len(folds) + 1 + 1 + 1
 
 
 def test_searched_n_components_is_the_one_se_value(spectral_problem):

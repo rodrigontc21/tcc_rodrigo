@@ -26,6 +26,16 @@ define o limite de um erro-padrão (erro-padrão entre partições); fica o
 candidato **mais barato** dentro do limite. Mais barato é o menor orçamento
 de épocas; no empate, a menor paciência; no empate, a taxa do artigo. É a
 mesma regra de um erro-padrão do H* do PLS.
+
+**Plano B** (orientação, 25/11/2026, declarado antes de rodar): se nenhum
+candidato for admissível, fica o de **menor número de treinos com a melhor
+época dentro da paciência**, com essa contagem declarada. Leitura deste
+módulo, a confirmar com a orientação: o plano B afrouxa só o filtro 2, o
+que a orientação apontou como capaz de reprovar todos; o filtro 1 (faixa de
+`d_s / g_s`) continua valendo. No empate da contagem, a regra de um
+erro-padrão escolhe entre os empatados. Se nem o filtro 1 sobrar para
+nenhum candidato, a escolha volta `None`: é o caso do mini-lote, que o
+PROTOCOLO já declara e que não é decidido aqui.
 """
 
 from __future__ import annotations
@@ -48,11 +58,14 @@ def _recipe(lr: float, max_epochs: int, patience: int) -> TrainRecipe:
                        max_epochs=max_epochs, patience=patience)
 
 
-# Orçamentos de 200 (o do artigo) a 2.000 épocas, com a paciência em 10% do
+# Orçamentos de 200 (o do artigo) a 4.000 épocas, com a paciência em 10% do
 # orçamento e no mínimo 30 (a do artigo); a taxa do artigo e uma cerca de três
 # vezes menor, porque em treino longo a de 0,01 ficou instável no Mango
-# (DIARIO de 12/11). Oito candidatos.
-BUDGETS = ((200, 30), (500, 50), (1000, 100), (2000, 200))
+# (DIARIO de 12/11). O 4.000 entrou em 25/11/2026, a pedido da orientação: no
+# Mango a rede só chega ao nível do PLS perto de 2.000, então sem ele o 2.000
+# seria escolhido na borda, com a grade restringindo (a lição do VIP). Dez
+# candidatos.
+BUDGETS = ((200, 30), (500, 50), (1000, 100), (2000, 200), (4000, 400))
 RATES = (0.01, 0.003)
 CANDIDATES = tuple(_recipe(lr, e, p) for lr in RATES for e, p in BUDGETS)
 
@@ -76,16 +89,29 @@ class CandidateResult:
     best_epochs: Sequence[int]
 
 
+def early_stops(recipe: TrainRecipe, result: CandidateResult) -> int:
+    """Treinos com a melhor época dentro da janela da paciência (filtro 2)."""
+    return int(np.sum(np.asarray(result.best_epochs) <= recipe.patience))
+
+
+def dsg_reason(result: CandidateResult, max_dsg_range: float = MAX_DSG_RANGE) -> str | None:
+    """Por que o candidato falha no filtro 1 (faixa de `d_s / g_s`), ou None."""
+    dsg = np.asarray(result.dsg, dtype=float)
+    if dsg.size == 0 or np.any(~np.isfinite(dsg)) or np.any(dsg <= 0):
+        return "d_s / g_s ausente, não finito ou não positivo"
+    if dsg.max() / dsg.min() > max_dsg_range:
+        return f"faixa de d_s / g_s {dsg.max() / dsg.min():.1f}× > {max_dsg_range:g}×"
+    return None
+
+
 def admissible(recipe: TrainRecipe, result: CandidateResult,
                max_dsg_range: float = MAX_DSG_RANGE) -> tuple[bool, list[str]]:
     """Se o candidato passa nos dois filtros, e por que não, se não passa."""
     reasons = []
-    dsg = np.asarray(result.dsg, dtype=float)
-    if dsg.size == 0 or np.any(~np.isfinite(dsg)) or np.any(dsg <= 0):
-        reasons.append("d_s / g_s ausente, não finito ou não positivo")
-    elif dsg.max() / dsg.min() > max_dsg_range:
-        reasons.append(f"faixa de d_s / g_s {dsg.max() / dsg.min():.1f}× > {max_dsg_range:g}×")
-    early = int(np.sum(np.asarray(result.best_epochs) <= recipe.patience))
+    reason = dsg_reason(result, max_dsg_range)
+    if reason:
+        reasons.append(reason)
+    early = early_stops(recipe, result)
     if early:
         reasons.append(f"{early} treino(s) com a melhor época dentro da paciência "
                        f"({recipe.patience})")
@@ -94,8 +120,12 @@ def admissible(recipe: TrainRecipe, result: CandidateResult,
 
 def choose(results: Mapping[TrainRecipe, CandidateResult],
            max_dsg_range: float = MAX_DSG_RANGE) -> dict:
-    """Aplica os filtros e a regra de um erro-padrão. Devolve a receita
-    escolhida (ou None, se nenhum candidato for admissível) e a tabela."""
+    """Aplica os filtros e a regra de um erro-padrão, com o plano B.
+
+    Devolve a receita escolhida, a tabela, o limite, a borda, `plan_b` (se a
+    escolha saiu do plano B) e `early_stops` (a contagem do filtro 2 da
+    escolhida, que o plano B manda declarar). `chosen` é None só quando
+    nenhum candidato passa nem no filtro 1."""
     table = {}
     for recipe, res in results.items():
         ok, reasons = admissible(recipe, res, max_dsg_range)
@@ -103,10 +133,19 @@ def choose(results: Mapping[TrainRecipe, CandidateResult],
         if r.size < 2:
             raise ValueError("são precisas pelo menos duas partições")
         table[recipe] = {"admissible": ok, "reasons": reasons, "mean": float(r.mean()),
-                         "se": float(r.std(ddof=1) / np.sqrt(r.size))}
+                         "se": float(r.std(ddof=1) / np.sqrt(r.size)),
+                         "early_stops": early_stops(recipe, res),
+                         "dsg_ok": dsg_reason(res, max_dsg_range) is None}
     ok = [rc for rc in table if table[rc]["admissible"]]
-    if not ok:
-        return {"chosen": None, "table": table, "limit": None, "edge": None}
+    plan_b = not ok
+    if plan_b:
+        # Plano B: só o filtro 2 afrouxa; ficam os de menor contagem dele.
+        pool = [rc for rc in table if table[rc]["dsg_ok"]]
+        if not pool:
+            return {"chosen": None, "table": table, "limit": None, "edge": None,
+                    "plan_b": True, "early_stops": None}
+        fewest = min(table[rc]["early_stops"] for rc in pool)
+        ok = [rc for rc in pool if table[rc]["early_stops"] == fewest]
     best = min(ok, key=lambda rc: table[rc]["mean"])
     limit = table[best]["mean"] + table[best]["se"]
     within = [rc for rc in ok if table[rc]["mean"] <= limit]
@@ -117,4 +156,5 @@ def choose(results: Mapping[TrainRecipe, CandidateResult],
             "lr": grid_edge(chosen.lr, RATES)}
     for param, e in edge.items():
         warn_edge("receita", param, getattr(chosen, param), e)
-    return {"chosen": chosen, "table": table, "limit": limit, "edge": edge}
+    return {"chosen": chosen, "table": table, "limit": limit, "edge": edge,
+            "plan_b": plan_b, "early_stops": table[chosen]["early_stops"]}

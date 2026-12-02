@@ -196,6 +196,9 @@ def run_task(task: Task) -> dict:
         "n_fits": r.n_fits, "wall_time": r.wall_time,
         "selection": r.selection, "band_scores": r.band_scores,
         "y_pred": r.y_pred, "test_idx": r.test_idx, "hyperparams": r.hyperparams,
+        # o modelo nas linhas das redes (orientação, 25/11/2026)
+        "r2_fit_rows": r.r2_fit_rows, "rmsep_fit_rows": r.rmsep_fit_rows,
+        "y_pred_fit_rows": r.y_pred_fit_rows, "selection_fit_rows": r.selection_fit_rows,
         "provenance": dict(provenance()),
     }
 
@@ -249,11 +252,15 @@ def run_grid(spec: GridSpec, out_dir: Path, processes: int = 4, log=print) -> di
 
 def load_results(out_dir: Path) -> list:
     """Os registros gravados, como `tcc.protocol.Result`, prontos para as
-    métricas. A proveniência fica no arquivo; `provenance_of` a lê."""
+    métricas. A proveniência fica no arquivo; `provenance_of` a lê.
+
+    Arquivos gravados antes de 27/11/2026 não têm os campos `*_fit_rows`:
+    voltam com None, e a decomposição recusa usá-los sem `model="full"`."""
     from tcc.protocol import Result
     out = []
     for path in sorted(Path(out_dir).glob("*.json")):
         d = json.loads(path.read_text(encoding="utf-8"))
+        y_rows, sel_rows = d.get("y_pred_fit_rows"), d.get("selection_fit_rows")
         out.append(Result(
             r2=d["r2"], rmsep=d["rmsep"], rmse_cv=d["rmse_cv"],
             y_pred=np.asarray(d["y_pred"], dtype=float),
@@ -264,6 +271,9 @@ def load_results(out_dir: Path) -> list:
             n_fits=d["n_fits"], wall_time=d["wall_time"], hyperparams=d["hyperparams"],
             arm_name=d["arm"], dataset_name=d["dataset"],
             seed_split=d["seed_split"], seed_algo=d["seed_algo"],
+            r2_fit_rows=d.get("r2_fit_rows"), rmsep_fit_rows=d.get("rmsep_fit_rows"),
+            y_pred_fit_rows=None if y_rows is None else np.asarray(y_rows, dtype=float),
+            selection_fit_rows=None if sel_rows is None else set(sel_rows),
         ))
     return out
 

@@ -10,11 +10,11 @@ confere:
 2. os clássicos são iguais aos CSVs das 30 partições, na partição 0; o
    VIP, à `results/conferencia_grade_vip.csv`, porque a grade dele foi
    alargada em 16/11 e os CSVs das 30 partições são da grade antiga;
-3. nas redes da varredura de `c` (B3, B2' e B5), o treino de parada é igual
-   ao de `results/varredura_c.csv` (melhor época e deslocamento da porta),
+3. nas redes da varredura de `c` (B3, B2' e B5), o modelo é igual ao de
+   `results/varredura_c.csv` (melhor época, deslocamento da porta e R²),
    inclusive no Mango, com a receita "ensaio", que tem os valores da do
-   artigo e só muda o nome. O R² não entra: desde 17/11 ele vem do reajuste
-   no treino inteiro, que a varredura de 12/11 não tinha;
+   artigo e só muda o nome. O R² voltou à conferência em 25/11, quando o
+   reajuste no treino inteiro saiu (entre 17/11 e 25/11 ele não entrava);
 4. no Tecator, os braços clássicos são iguais aos da grade de conferência,
    pelo hash das predições (as redes mudaram com o reajuste);
 5. nenhuma réplica idêntica onde não deveria haver;
@@ -48,7 +48,11 @@ from tcc.grid import identical_replicas, load_results, result_hash, run_grid
 from tcc.metrics import reproducibility
 from tcc.selection import paired_k
 
-PASTA = {"ensaio": RAIZ / "results" / "grade_ensaio", "final": RAIZ / "results" / "grade_final"}
+# O ensaio de 27/11/2026 (sem o reajuste, com o modelo das linhas das redes)
+# vai para pasta nova: `grade_ensaio` guarda o de 17/11, com o reajuste, e o
+# executor pula o que já tem arquivo.
+PASTA = {"ensaio": RAIZ / "results" / "grade_ensaio_27_11",
+         "final": RAIZ / "results" / "grade_final"}
 CSV_NOME = {"pls": "pls_full", "ipls": "ipls", "vip": "vip_threshold", "gapls": "ga_pls",
             "cars": "cars", "cars_fiel": "cars_fiel"}
 TOL = 5e-7  # os CSVs guardam seis casas
@@ -103,7 +107,9 @@ def conferir(specs):
                     if abs(float(linha[campo]) - valor) > TOL:
                         problemas.append(f"{ds} {linha['braco']} {campo}: CSV {linha[campo]}, "
                                          f"grade {valor:.6f}")
-                if r.n_fits != int(linha["n_ajustes"]):
+                # +1: o PLS nas linhas das redes, que os CSVs não tinham
+                # (orientação, 25/11/2026; o modelo de 100% é o mesmo)
+                if r.n_fits != int(linha["n_ajustes"]) + 1:
                     problemas.append(f"{ds} {linha['braco']} n_ajustes difere")
         print(f"2. {ds}: {n} clássicos comparados com o CSV")
 
@@ -122,10 +128,12 @@ def conferir(specs):
                 if str(h["best_epoch"]) != linha["melhor_epoca"]:
                     problemas.append(f"{ds} {base} melhor época: varredura {linha['melhor_epoca']}, "
                                      f"grade {h['best_epoch']}")
-                if f"{h['stop_gate_max_disp']:.6f}" != linha["d"]:
-                    problemas.append(f"{ds} {base} d da parada: varredura {linha['d']}, "
-                                     f"grade {h['stop_gate_max_disp']:.6f}")
-        print(f"3. {ds}: {n} redes com o treino de parada comparado à varredura de c")
+                if f"{h['gate_max_disp']:.6f}" != linha["d"]:
+                    problemas.append(f"{ds} {base} d: varredura {linha['d']}, "
+                                     f"grade {h['gate_max_disp']:.6f}")
+                if f"{r.r2:.6f}" != linha["r2"]:
+                    problemas.append(f"{ds} {base} R²: varredura {linha['r2']}, grade {r.r2:.6f}")
+        print(f"3. {ds}: {n} redes comparadas à varredura de c")
 
         # 6. decomposição com os nomes do conjunto
         papeis = G.roles(ds, receita)

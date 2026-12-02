@@ -100,6 +100,30 @@ def test_loaded_results_match_a_direct_evaluate(ran):
             assert r.band_scores is None
         else:
             np.testing.assert_array_equal(r.band_scores, direct.band_scores)
+        # o modelo nas linhas das redes (orientação, 25/11/2026)
+        assert r.r2_fit_rows == direct.r2_fit_rows and r.rmsep_fit_rows == direct.rmsep_fit_rows
+        np.testing.assert_array_equal(r.y_pred_fit_rows, direct.y_pred_fit_rows)
+        assert r.selection_fit_rows == direct.selection_fit_rows
+        if arm == "vip_threshold":
+            assert r.selection_fit_rows  # não vazia
+
+
+def test_mean_arm_is_read_back_without_a_fit_rows_model(ran):
+    out, _ = ran
+    (r,) = [r for r in load_results(out) if r.arm_name == "mean" and r.seed_split == 0]
+    assert r.r2_fit_rows is None and r.y_pred_fit_rows is None and r.selection_fit_rows is None
+
+
+def test_a_file_written_before_the_fit_rows_fields_still_loads(ran, tmp_path):
+    # Os JSON gravados antes de 27/11/2026 não têm os campos *_fit_rows.
+    import json
+    out, _ = ran
+    d = json.loads(next(out.glob("tecator__pls_full__s0__a0.json")).read_text(encoding="utf-8"))
+    for k in ("r2_fit_rows", "rmsep_fit_rows", "y_pred_fit_rows", "selection_fit_rows"):
+        del d[k]
+    (tmp_path / "antigo.json").write_text(json.dumps(d), encoding="utf-8")
+    (r,) = load_results(tmp_path)
+    assert r.r2_fit_rows is None and r.y_pred_fit_rows is None and r.r2 == d["r2"]
 
 
 def test_rerun_skips_what_is_done(ran):

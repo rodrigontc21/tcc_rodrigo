@@ -48,7 +48,8 @@ def main():
     with ProcessPoolExecutor(4, mp_context=mp.get_context("spawn")) as ex:
         res = list(ex.map(rodar, tarefas))
 
-    dec = decompose(res)
+    # o modelo de 100%, como nesta conferência antes de 27/11/2026
+    dec = decompose(res, model="full")
     print(f"partições completas: {len(dec['total'])}, excluídas: {dec['excluidas']}")
     print(f"identidade aditiva, maior diferença: {additive_identity_gap(dec):.1e}\n")
 

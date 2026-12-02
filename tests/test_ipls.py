@@ -422,22 +422,23 @@ def test_budget_counts_the_cv_segments():
 
 def test_int_num_uses_the_one_standard_error_rule_not_argmin():
     """A escolha de `int_num` segue a regra de um erro-padrão, não o argmin
-    puro do erro de CV.
+    puro do erro de CV, e desempata pelo **menor número de bandas**
+    (orientação, 25/11/2026; pergunta 12).
 
-    O cenário é fixado porque precisa DISCRIMINAR as duas regras: com a
-    semente 9 e os candidatos (4, 8, 12), o argmin cai em 12 e a regra de
-    um erro-padrão em 4. Sem essa verificação, trocar a regra por argmin
-    passava verde — apontado por vistoria independente em 28/09/2026.
-
-    Isto testa qual regra o código aplica, e NÃO que ela seja a regra
-    certa. Ela tem a parcimônia invertida — menos intervalos retêm mais
-    bandas —, o que está declarado no ADR 012 e é a pergunta 12 à
-    orientação. Se a resposta mudar a regra, este teste muda junto.
+    O cenário é fixado porque precisa DISCRIMINAR as três regras: com a
+    semente 7 e os candidatos (4, 8, 12), os três ficam dentro de um
+    erro-padrão do mínimo, o argmin cai em 8, o desempate antigo (menor
+    `int_num`) em 4 e o novo em 12, que retém menos bandas (média de 10,7
+    nas folds, contra 16 e 12: a relação não é monótona). Sem essa
+    verificação, trocar a regra passava verde — apontado por vistoria
+    independente em 28/09/2026, e o cenário trocado em 30/11, quando a regra
+    mudou (o de antes, semente 9, não separava o desempate novo do argmin).
     """
+    from tcc.arms.base import fewest_bands_within_one_se
     from tcc.arms.ipls import _fit_pls, _select_intervals
 
     candidates = (4, 8, 12)
-    rng = np.random.default_rng(9)
+    rng = np.random.default_rng(7)
     n, p = 70, 48
     X = np.cumsum(rng.normal(size=(n, p)) * 0.3, axis=1)
     y = X[:, 12:18].sum(axis=1) + 0.4 * rng.normal(size=n)
@@ -447,9 +448,9 @@ def test_int_num_uses_the_one_standard_error_rule_not_argmin():
 
     # Reimplementa o argmin puro sobre a MESMA curva, como referência —
     # mesmo padrão de `_argmin_choice` em tests/test_pls.py.
-    means = []
+    means, ses, n_bands = [], [], []
     for int_num in candidates:
-        fold_rmses = []
+        fold_rmses, fold_bands = [], []
         for index, (fold_train, fold_val) in enumerate(folds):
             segments = _segments_from_folds(
                 len(fold_train), _inner_folds(folds, index)
@@ -460,21 +461,27 @@ def test_int_num_uses_the_one_standard_error_rule_not_argmin():
             model, columns, _ = _fit_pls(X[fold_train], y[fold_train], bands, 3)
             y_hat = np.asarray(model.predict(X[fold_val][:, columns])).ravel()
             fold_rmses.append(float(np.sqrt(np.mean((y[fold_val] - y_hat) ** 2))))
+            fold_bands.append(len(bands))
         means.append(float(np.mean(fold_rmses)))
+        ses.append(float(np.std(fold_rmses, ddof=1) / np.sqrt(len(fold_rmses))))
+        n_bands.append(float(np.mean(fold_bands)))
+    means = np.array(means)
     argmin_choice = candidates[int(np.argmin(means))]
+    limit = means.min() + ses[int(np.argmin(means))]
+    old_choice = candidates[int(np.argmax(means <= limit))]
+    new_choice = candidates[fewest_bands_within_one_se(means, ses, n_bands)]
+    assert len({argmin_choice, old_choice, new_choice}) == 3, (
+        f"cenário não discrimina: argmin {argmin_choice}, antiga {old_choice}, "
+        f"nova {new_choice}"
+    )
 
-    fitted = IPLSArm(glob_ncomp=3, candidates=candidates).fit(
-        X, y, folds, np.random.default_rng(0), Budget()
-    )
-    chosen = fitted.hyperparams["int_num"]
+    def chosen(**kw):
+        return IPLSArm(glob_ncomp=3, candidates=candidates, **kw).fit(
+            X, y, folds, np.random.default_rng(0), Budget()
+        ).hyperparams["int_num"]
 
-    assert argmin_choice != chosen, (
-        f"cenário não discrimina: argmin e regra escolheram {chosen}"
-    )
-    assert chosen == min(candidates), (
-        f"a regra de um erro-padrão deveria ficar com o menor candidato "
-        f"dentro do limiar; escolheu {chosen}"
-    )
+    assert chosen() == new_choice == 12, "o padrão é o de menos bandas"
+    assert chosen(tie_break="smallest_int_num") == old_choice == 4
 
 
 def test_hyperparams_record_the_executed_number_of_intervals():
@@ -534,3 +541,147 @@ def test_search_picks_a_candidate_and_reports_cost(spectral_problem):
     assert np.isfinite(fitted.rmse_cv)
     # 2 candidatos x 3 folds (seleção) + 2 x 3 (ajuste) + 1 final
     assert budget.n_fits >= 2 * len(folds) * 2 + 1
+
+
+# --- escalonamento da seleção (pergunta 13; orientação, 25/11/2026) -----------------
+
+@pytest.fixture
+def scaled_columns_problem():
+    """Duas bandas informativas (2 e 25) em colunas de escalas muito
+    diferentes (10^-2 a 10^2). Com o autoescalonamento, o iPLS acha
+    exatamente os dois intervalos delas (0–4 e 25–29, com 8 intervalos de
+    5 colunas); sem ele, as colunas de variância grande mandam e ele erra
+    os dois. Semente escolhida em 30/11 entre 6 em que as duas opções
+    divergem (5 de 6 acham os dois intervalos com scale = TRUE)."""
+    rng = np.random.default_rng(1)
+    n, p = 80, 40
+    X = rng.normal(size=(n, p))
+    y = X[:, 2] + 0.8 * X[:, 25] + 0.3 * rng.normal(size=n)
+    X = X * 10 ** rng.uniform(-2, 2, size=p)
+    return X, y, _make_cv_folds(n, 5, np.random.default_rng(0))
+
+
+def test_selection_is_scaled_by_default(scaled_columns_problem):
+    # O braço repassa o scale ao mdatools: com o padrão (TRUE), a seleção
+    # final são os dois intervalos informativos; com scale=False, outra.
+    X, y, folds = scaled_columns_problem
+    alvo = set(range(0, 5)) | set(range(25, 30))
+    assert ipls_module.SCALE is True
+    padrao = IPLSArm(int_num=8, glob_ncomp=3).fit(X, y, folds, np.random.default_rng(0), Budget())
+    sem = IPLSArm(int_num=8, glob_ncomp=3, scale=False).fit(
+        X, y, folds, np.random.default_rng(0), Budget())
+    assert padrao.selection == alvo
+    assert sem.selection != alvo and not (sem.selection >= alvo)
+    assert padrao.hyperparams["scale"] is True and sem.hyperparams["scale"] is False
+    # e nas folds da busca também, não só no ajuste final
+    seg0 = _segments_from_folds(len(folds[0][0]), _inner_folds(folds, 0))
+    direto, _, _ = ipls_module._select_intervals(
+        X[folds[0][0]], y[folds[0][0]], seg0, 8, 3, scale=False)
+    assert sem.cv_selections[0] == direto
+
+
+def test_another_scale_goes_into_the_arm_name():
+    assert IPLSArm().name == "ipls"
+    assert IPLSArm(scale=False).name == "ipls(scale=False)"
+    assert IPLSArm(int_num=8, scale=False).name == "ipls(int_num=8, scale=False)"
+    assert (IPLSArm(scale=False, tie_break="smallest_int_num").name
+            == "ipls(scale=False, tie_break=smallest_int_num)")
+    with pytest.raises(ValueError):
+        IPLSArm(tie_break="maior_int_num")
+
+
+# --- aviso de borda duplo (orientação, 25/11/2026) ---------------------------------
+
+def _curve_scenario(seed):
+    """O cenário de `test_int_num_uses_the_one_standard_error_rule_not_argmin`,
+    com a semente como parâmetro. Com candidatos (4, 8, 12), medido em 30/11:
+    semente 7 escolhe 12 (borda de cima) com 10,7 bandas, o menor entre os
+    três (16, 12, 10,7); semente 4 escolhe 8 (meio da grade) com 10 bandas,
+    e o 12 retém menos (9,3), mas fica fora do erro-padrão."""
+    rng = np.random.default_rng(seed)
+    n, p = 70, 48
+    X = np.cumsum(rng.normal(size=(n, p)) * 0.3, axis=1)
+    y = X[:, 12:18].sum(axis=1) + 0.4 * rng.normal(size=n)
+    folds = [(np.setdiff1d(np.arange(n), c), c) for c in np.array_split(np.arange(n), 3)]
+    return X, y, folds
+
+
+@pytest.mark.parametrize("seed, int_num, int_edge, bands_edge",
+                         [(7, 12, "superior", "inferior"), (4, 8, None, None)])
+def test_double_edge_warning(seed, int_num, int_edge, bands_edge):
+    from tcc.arms.base import GridEdgeWarning
+
+    X, y, folds = _curve_scenario(seed)
+    with pytest.warns(GridEdgeWarning) if int_edge or bands_edge else _no_edge_warning():
+        h = IPLSArm(glob_ncomp=3, candidates=(4, 8, 12)).fit(
+            X, y, folds, np.random.default_rng(0), Budget()).hyperparams
+    assert h["int_num"] == int_num
+    assert h["int_num_edge"] == int_edge
+    assert h["n_bands_edge"] == bands_edge
+
+
+def _no_edge_warning():
+    import contextlib
+    import warnings
+
+    from tcc.arms.base import GridEdgeWarning
+
+    @contextlib.contextmanager
+    def ctx():
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", GridEdgeWarning)
+            yield
+    return ctx()
+
+
+def test_both_edges_are_warned_separately():
+    from tcc.arms.base import GridEdgeWarning
+
+    X, y, folds = _curve_scenario(7)
+    with pytest.warns(GridEdgeWarning) as caught:
+        IPLSArm(glob_ncomp=3, candidates=(4, 8, 12)).fit(
+            X, y, folds, np.random.default_rng(0), Budget())
+    msgs = [str(w.message) for w in caught if issubclass(w.category, GridEdgeWarning)]
+    assert any("int_num = 12" in m and "superior" in m for m in msgs)
+    assert any("bandas retidas" in m and "inferior" in m for m in msgs)
+
+
+def test_fixed_int_num_has_no_band_edge():
+    X, y, folds = _curve_scenario(7)
+    h = IPLSArm(int_num=8, glob_ncomp=3).fit(
+        X, y, folds, np.random.default_rng(0), Budget()).hyperparams
+    assert h["int_num_edge"] is None and h["n_bands_edge"] is None
+
+
+# --- regressão no Tecator real (30/11/2026) -----------------------------------------
+
+def test_tecator_partition_0_old_and_new_ipls():
+    """A versão antiga (`scale=False`, desempate pelo menor `int_num`)
+    reproduz o CSV de produção das 30 partições (piloto), com um ajuste a
+    mais (o PLS nas linhas das redes, 27/11). A nova (orientação, 25/11)
+    dá o que foi medido em 30/11: `int_num` 30, seis bandas, as duas
+    bordas marcadas."""
+    import csv
+    from pathlib import Path
+
+    from tcc.data import load
+    from tcc.protocol import evaluate
+
+    raiz = Path(__file__).resolve().parents[1]
+    with open(raiz / "results/bracos_tecator_30_particoes.csv", encoding="utf-8") as fh:
+        prod = next(l for l in csv.DictReader(fh)
+                    if l["braco"] == "ipls" and l["seed_split"] == "0")
+    ds = load("tecator")
+
+    antiga = evaluate(IPLSArm(scale=False, tie_break="smallest_int_num"), ds,
+                      seed_split=0, seed_algo=0)
+    assert f"{antiga.r2:.6f}" == prod["r2"]
+    assert antiga.n_fits == int(prod["n_ajustes"]) + 1
+    assert antiga.hyperparams["int_num"] == 10 and len(antiga.selection) == 20
+
+    nova = evaluate(IPLSArm(), ds, seed_split=0, seed_algo=0)
+    h = nova.hyperparams
+    assert (h["int_num"], h["scale"], h["tie_break"]) == (30, True, "fewest_bands")
+    assert nova.selection == {13, 14, 15, 34, 35, 36}
+    assert (h["int_num_edge"], h["n_bands_edge"]) == ("superior", "inferior")
+    assert f"{nova.r2:.6f}" == "0.964297"

@@ -124,7 +124,8 @@ def test_gapls_records_and_warns_an_edge_choice(problem):
 def test_recipe_choice_records_its_edges():
     from tcc.arms.gate import ARTICLE
     from tcc.recipe_selection import CANDIDATES, CandidateResult, choose
-    longa = next(c for c in CANDIDATES if c.max_epochs == 2000 and c.lr == 0.003)
+    # A borda de cima é o 4.000 desde 25/11/2026; o 2.000 ficou no interior.
+    longa = next(c for c in CANDIDATES if c.max_epochs == 4000 and c.lr == 0.003)
     bom = CandidateResult(stop_rmse=[0.30, 0.31], dsg=[0.02, 0.03], best_epochs=[900, 1500])
     with pytest.warns(GridEdgeWarning):
         out = choose({longa: bom})
@@ -133,6 +134,10 @@ def test_recipe_choice_records_its_edges():
         out = choose({ARTICLE: CandidateResult(stop_rmse=[0.3, 0.3], dsg=[0.02, 0.03],
                                                best_epochs=[100, 150])})
     assert out["edge"] == {"max_epochs": "inferior", "lr": "inferior"}
+    meio = next(c for c in CANDIDATES if c.max_epochs == 2000 and c.lr == 0.003)
+    with pytest.warns(GridEdgeWarning):  # ainda avisa pela taxa, que só tem dois valores
+        out = choose({meio: bom})
+    assert out["edge"] == {"max_epochs": None, "lr": "superior"}
     nada = choose({ARTICLE: CandidateResult(stop_rmse=[0.3, 0.3], dsg=[0.001, 0.1],
                                             best_epochs=[100, 150])})
     assert nada["edge"] is None

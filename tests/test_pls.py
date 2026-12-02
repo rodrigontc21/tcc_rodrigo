@@ -161,12 +161,13 @@ def test_one_se_choice_stays_within_one_standard_error(flat_curve_problem):
 
 
 def test_fixed_n_components_skips_search(flat_curve_problem):
-    """Com H fixo não há busca: rmse_cv é nan e o orçamento gasta 1 ajuste
-    (o modo usado pelo portão de validação contra a literatura)."""
+    """Com H fixo não há busca: rmse_cv é nan e o orçamento gasta 2 ajustes,
+    o modelo de 100% e o das linhas das redes (orientação, 25/11/2026). É o
+    modo usado pelo portão de validação contra a literatura."""
     X, y, folds = flat_curve_problem
     budget = Budget()
     fitted = PLSArm(n_components=3).fit(X, y, folds, np.random.default_rng(0), budget)
 
     assert fitted.hyperparams == {"n_components": 3, "n_components_edge": None}
     assert np.isnan(fitted.rmse_cv)
-    assert budget.n_fits == 1
+    assert budget.n_fits == 2
