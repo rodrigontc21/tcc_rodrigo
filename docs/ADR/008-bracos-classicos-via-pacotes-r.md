@@ -1,7 +1,16 @@
 # ADR 008 — Braços clássicos via pacotes R
 
 **Data:** 2026-09-16
-**Status:** proposto
+**Status:** decidido pelo Rodrigo, por delegação da orientação (registrado
+em 02/12/2026; até então, "proposto"). Em conversa presencial (data não
+registrada), a orientação disse que a escolha da linguagem era dele, pelo
+critério de qual implementação desse valores melhores e corretos. Não é
+"aceito": a orientação não aprovou por escrito, ela passou a decisão ao
+Rodrigo, e ele decidiu. A evidência de que os
+valores estão certos é o portão do Estágio 2 (pergunta 11 do PROTOCOLO):
+PLS e CARS reproduzem valores publicados, o VIP reproduz Zhong et al.
+(2023) com os componentes do artigo (ADR 014), e iPLS e GA-PLS rodam pelas
+implementações de referência em R.
 
 ## Contexto
 

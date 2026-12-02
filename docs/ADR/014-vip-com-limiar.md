@@ -296,3 +296,42 @@ move o limite de um erro-padrão, e a escolha foi de 1,2 para 0,8. Os
 resultados piloto do VIP nos CSVs das 30 partições são da grade antiga e
 ficam como estão; a grade final roda com a nova.
 
+## O portão do Estágio 2: o VIP contra Zhong et al. (2023) (02/12/2026)
+
+**A referência.** Zhong et al. (2023), *Molecules* 28(15):5672, Tabela 3,
+Gasoline (lida no texto do PDF): VIP-PLSR com RMSECV 0,260, RMSEP 0,184, 82
+variáveis e 6 componentes. Protocolo: Kennard-Stone 45/15, só centragem,
+componentes por leave-one-out "no menor RMSECV (ou ponto de inflexão)". A
+regra do VIP: "mean VIP value and one standard deviation of its bootstrap
+are greater than 1.0", sem o número de reamostragens. É o único valor
+publicado de VIP achado nos dois conjuntos do portão (busca de 02/12,
+DIARIO); no Tecator não há.
+
+**A conferência** (`scripts/comparar_vip_zhong.py`, com a fórmula
+`vip_scores` do projeto). Controle: a divisão reproduz os três números do
+PLS completo da Tabela 3 (RMSEC 0,150, RMSECV 0,252, RMSEP 0,180). Três
+leituras da regra, declaradas antes de rodar, com o modelo final no menor
+RMSECV de leave-one-out:
+- A (VIP > 1, sem bootstrap): RMSEP 0,236, 79 variáveis, 9 componentes;
+- B1 (média − dp > 1; 200 reamostragens, 20 sementes): mediana 0,223
+  (0,187 a 0,232), 76 variáveis, 10 componentes;
+- B2 (média > 1; idem): mediana 0,187 (0,187 em todas), 84 variáveis, 7
+  componentes.
+
+**Pelo critério declarado antes de rodar** (o do CARS: RMSEP não acima do
+publicado em ao menos uma leitura), **não passa**: a melhor leitura dá
+0,187 contra 0,184.
+
+**Diagnóstico, feito depois de ver o resultado** (não muda o critério). A
+diferença está na escolha dos componentes. Na leitura B2, semente 0, ficam
+**82 variáveis**, e com **6 componentes** o modelo dá **RMSECV 0,260 e
+RMSEP 0,184**: os três números da Tabela 3, exatos. A nossa regra pega 7
+componentes (RMSECV 0,257, só 0,003 abaixo do de 6); a do artigo admite o
+"ponto de inflexão" e ficou com 6. A fórmula do VIP, portanto, reproduz o
+publicado; o que difere é a regra de componentes do modelo final do
+artigo, que não é a do braço deste trabalho.
+
+**Decisão (Rodrigo, 02/12/2026):** o portão fecha para o VIP com o artigo
+como evidência (pergunta 11 do PROTOCOLO). Fica escrito, com os números,
+que o critério declarado antes de rodar não passou e que a reprodução
+exata vem do diagnóstico feito depois.

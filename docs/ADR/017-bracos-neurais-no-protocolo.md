@@ -111,6 +111,8 @@ mudam as quatro colunas:
   alternativa, registrada e não adotada, porque o número de épocas depende
   do tamanho do conjunto. **Mudou em 16/11, por decisão da orientação, e
   foi implementado em 17/11:** ver "O reajuste no treino inteiro", no fim.
+  **Voltou em 25/11** (orientação; implementado em 26/11): sem reajuste, de
+  novo. Ver "Resposta da orientação de 25/11/2026", no fim.
 - **`rmse_cv`:** o RMSE no conjunto de parada, na melhor época. É otimista,
   porque o mesmo conjunto escolheu a época, e isso é declarado.
 
@@ -139,7 +141,7 @@ o 2º logit. `band_scores` é a porta final.
 
 ### Orçamento
 
-`n_fits` = 1 por treino (2 desde 17/11, com o reajuste); as épocas vão em `hyperparams`. Como no GA-PLS,
+`n_fits` = 1 por treino (2 entre 17/11 e 26/11, com o reajuste; 1 de novo desde 26/11); as épocas vão em `hyperparams`. Como no GA-PLS,
 `n_fits` de rede não é comparável em custo com o dos braços clássicos, e
 isso é declarado.
 
@@ -391,4 +393,84 @@ de treino, dentro do mesmo reajuste, desfaz quase todo o estrago, mas não
 ganha da parada. Opções: (b) manter como está; (c) reajuste com a época de
 menor erro de treino; (a) voltar a não reajustar, declarando o handicap de
 80% contra 100% com a direção dele. Não mudei nada.
+
+## Resposta da orientação de 25/11/2026: o reajuste sai
+
+**A decisão, nas palavras da mensagem:** "opção (a): sem reajuste, e a
+decisão é definitiva, não condicionada à receita. A (c) também sai". A
+orientação mediu antes de responder (`verify_refit_viability.py`, em
+`docs/orientacao/`): o ponto final do reajuste está bem determinado, e o
+déficit dele sobrevive a todas as receitas (Tecator −0,032 com a receita do
+artigo, −0,018 com 2.000 épocas, −0,055 com taxa 0,003; Gasoline entre
+−0,009 e +0,002). A causa não é a oscilação que eu tinha proposto em 17/11:
+o **orçamento** de épocas transfere entre 80% e 100% das linhas, o **estado
+de convergência** não. Era a objeção de 12/11 ("o número de épocas depende
+do tamanho do conjunto"). O `d` volta a sair do treino de parada.
+
+**A assimetria se conserta do lado dos clássicos.** Cada braço clássico
+entrega também o modelo ajustado nas mesmas linhas que as redes usam (as 4
+folds sem a de parada), e o de 100% do treino é reportado ao lado. Todo
+modelo comparado na decomposição vê as mesmas linhas, e a diferença entre
+as duas variantes clássicas mede o que os 20% retidos custam.
+
+### Implementação (26 e 27/11/2026)
+
+- **Reajuste fora (26/11):** `GateArm.fit` volta a um treino só, o de
+  parada; `n_fits` = 1; os campos `refit_*` e `stop_*` saem de
+  `hyperparams`; a receita configurável fica. `tests/test_gate.py` voltou
+  byte a byte ao de `cd68ddb` (o último antes do reajuste).
+- **Os clássicos nas linhas das redes (27/11):** `FitRowsModel`
+  (`src/tcc/arms/base.py`) e a propriedade `fit_rows_model` nos seis braços
+  clássicos; nas redes, o `fit_rows_model` é o próprio modelo entregue.
+  `Result` com `r2_fit_rows`, `rmsep_fit_rows`, `y_pred_fit_rows` e
+  `selection_fit_rows`, gravados e lidos pelo executor. A decomposição usa
+  esse modelo por padrão (`model="fit_rows"`); o de 100% fica em
+  `model="full"`.
+
+**Qual seleção vai no modelo das 4 folds: opção (b), a confirmar com a
+orientação.** A mensagem deixa duas leituras: (a) as bandas do modelo de
+100% com o PLS reajustado nas 4 folds, ou (b) a seleção também feita nas 4
+folds. Medido em 26/11 (`scripts/medir_classicos_80_100.py`,
+`results/medida_classicos_80_100.csv`; `seed_split` 0 do Tecator, do
+Gasoline e do Mango, seis braços):
+- a seleção da (b) é a que a busca já faz na fold 0 para o hiperparâmetro
+  escolhido (15 de 15 casos: os cinco braços que selecionam, nos três
+  conjuntos), então (a) e (b) custam o mesmo, um PLS a mais;
+- |ΔR²| entre (a) e (b) ≤ 0,007, sem direção;
+- iPLS e VIP dão as mesmas bandas nos dois (Jaccard 0,98–1,00), exceto o
+  iPLS no Gasoline (0,67, de 80 para 120 bandas); no GA-PLS e no CARS o
+  Jaccard entre 100% e (b) (0,12–0,42) fica na faixa de duas sementes do
+  mesmo algoritmo nas mesmas linhas (0,07–0,50, ensaio de 17/11).
+
+Sem diferença de custo nem de desempenho, fica a (b), a leitura estrita de
+"todo modelo entregue vê as mesmas linhas": nenhuma banda do modelo das 4
+folds viu a fold de parada, como nas redes. Decisão do Rodrigo em 27/11,
+para confirmar com a orientação. **Em aberto:** de qual dos dois modelos sai
+a seleção do Jaccard e do `k`; por ora, do de 100% (`selection`).
+
+### Conferência
+
+- **Sem o reajuste, as redes voltam aos números de antes dele:** as 76 redes
+  da `seed_split` 0 da varredura de 12/11 (B3, B2' e B5, nos quatro
+  conjuntos; o bioprocess com o eixo completo, como na varredura) dão R²,
+  `d` e melhor época iguais aos gravados, até a 6ª casa, com `n_fits` = 1.
+- **O modelo de 100% dos clássicos não mudou:** R² igual aos CSVs das 30
+  partições; `n_fits` com um ajuste a mais; o de 80% igual ao R² da (b)
+  medido em 26/11, nos 12 casos do Tecator e do Gasoline.
+- **Testes** (`tests/test_fit_rows.py` e outros): o modelo das 4 folds
+  refeito por fora; arruinar X e y da fold de parada não muda nada nele e
+  muda o de 100%; clássico e rede recebem a mesma fold 0; cada termo da
+  decomposição de ponta a ponta, no Tecator, é a diferença exata dos
+  `r2_fit_rows`, e a soma fecha. Mutações: 3 no reajuste, 5 no modelo das 4
+  folds, 6 no `Result`, no executor e na decomposição, 3 de ponta a ponta,
+  todas pegas. Suíte: 377 passaram, 1 pulado.
+- **Ensaio da grade refeito** (`results/grade_ensaio_27_11`; 243 de 243, 0
+  erro, 18,5 min, conferência sem problema): os 36 clássicos com predições
+  idênticas às do ensaio de 17/11; as 207 redes mudaram, sem o reajuste. B4
+  − A1 na partição 0 (piloto, só leitura): Tecator −0,0035 → −0,0039;
+  Gasoline −0,0223 → −0,0101; Mango −1,3424 → −0,2554. No Mango, quase tudo
+  vem de tirar o reajuste.
+
+**Status:** segue **proposto**. A orientação decidiu o item, e não escreveu
+"aceito".
 

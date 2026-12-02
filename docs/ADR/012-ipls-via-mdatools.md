@@ -160,7 +160,8 @@ ver esses números seria escolher regra olhando resultado, que é o que o
 pré-registro proíbe. A regra em vigor continua declarada como está, com o
 defeito exposto, e a escolha vai à orientação (**pergunta 12**). Se ela
 mudar, os números do Tecator registrados no DIARIO de 28/09 precisam ser
-refeitos, e isso está anotado lá.
+refeitos, e isso está anotado lá. **Respondida em 25/11:** desempate pelo
+menor número de bandas; ver "Resposta da orientação de 25/11/2026", no fim.
 
 **Número de componentes — o que o pacote realmente faz.** Esta seção foi
 reescrita em 28/09/2026, depois de uma vistoria independente mostrar que a
@@ -198,7 +199,10 @@ default do pacote, e a escolha vai à orientação (pergunta 10).
 Alinhar de verdade exigiria aplicar a regra de um erro-padrão dentro de
 cada candidato de intervalo, o que significa reimplementar por fora a
 busca do mdatools — e anula a razão de usar o pacote. É a tensão que a
-pergunta 10 leva à orientação.
+pergunta 10 leva à orientação. **Respondida em 25/11:** ficar com o `"min"`
+e declarar; ver o fim. (Correção de 30/11: o parâmetro não estava exposto no
+braço, como a frase acima diz; valia o default do pacote. Desde 30/11 o braço
+passa `"min"` explicitamente.)
 
 **`int.ncomp` é recortado pela largura do intervalo.** Um PLS com mais
 componentes que variáveis é degenerado, e com `int.num` alto os intervalos
@@ -255,7 +259,9 @@ de um default de pacote.
 
 **Nada é alterado agora.** `scale` vira parâmetro do braço, com o default
 `False` do pacote preservado, e a escolha vai à orientação
-(**pergunta 13**). A proposta que eu defenderia é alinhar o seletor ao
+(**pergunta 13**). **Respondida em 25/11:** `scale = TRUE`; ver o fim. (Correção
+de 30/11: o braço não repassava o parâmetro; ele existia só na função que
+chama o pacote.) A proposta que eu defenderia é alinhar o seletor ao
 regressor (`scale = TRUE`), porque o intervalo deveria ser escolhido sob a
 mesma geometria em que o modelo final será julgado; o argumento contrário
 é que `FALSE` é o default da implementação de referência, e o pipeline
@@ -414,3 +420,70 @@ mínimo no Tecator, 3 de 7 no Gasoline). Com a grade alargada, a escolha vai
 para o 5, a nova borda, em 22 e 25 de 30; com o desempate invertido, para o
 30 em 14 e 7 de 30. Nenhuma das duas saídas tira a escolha da borda.
 Detalhe no DIARIO de 17/11.
+
+## Resposta da orientação de 25/11/2026
+
+**O princípio, nas palavras dela:** "Alinhe o que é barato, declare o que não
+é." Alinhar o `scale` é um parâmetro de uma linha e custo zero; alinhar o
+critério de componentes exigiria reimplementar a busca do pacote, o que
+destrói a razão de usar o pacote. As três perguntas:
+
+1. **Pergunta 12, o desempate do `int_num`: pelo número de bandas retidas.**
+   As duas opções que eu tinha medido (alargar a grade, inverter o
+   desempate) estavam definidas no eixo errado: a relação entre `int_num` e
+   bandas não é monótona (na tabela acima, 15 intervalos retêm 35 bandas, mais
+   que os 30 de 10), e a parcimônia é sobre bandas. Entre os candidatos
+   dentro de um erro-padrão do mínimo, fica o que retém menos bandas: a regra
+   do GA-PLS e do CARS, e o VIP já desempata no mesmo sentido (o limiar maior
+   tem menos bandas). **Não alargar a grade de `int_num`.** O aviso de borda
+   passa a ser duplo: o escolhido no extremo da grade **e** com o menor número
+   de bandas disponível.
+2. **Pergunta 13, o escalonamento: `scale = TRUE`.** A H5 é sobre
+   reprodutibilidade da seleção, e um default de pacote que move o Jaccard em
+   0,63 não pode ficar dentro da métrica principal sem declaração. "Preferir
+   implementação estabelecida" quer dizer o algoritmo dela, não o default de
+   pré-processamento quando o protocolo já fixou o pré-processamento.
+3. **Pergunta 10, o critério de componentes dentro da busca: `"min"`,
+   declarado.** A inconsistência com a regra de um erro-padrão dos outros
+   braços fica como limitação declarada: dentro da busca de intervalos, o
+   número de componentes de cada candidato sai do mínimo do erro de CV do
+   pacote, e o `glob_ncomp` da nossa regra é só o teto.
+
+### Implementação (30/11/2026)
+
+- `SCALE = True`, repassado ao `mdatools` na busca e no ajuste final;
+  `NCOMP_SELCRIT = "min"`, passado explicitamente; desempate
+  `fewest_bands_within_one_se` (movido para `src/tcc/arms/base.py`, o mesmo
+  do GA-PLS e do CARS). `hyperparams` registra `scale`, `tie_break` e a
+  borda nova, `n_bands_edge`, ao lado da `int_num_edge`, cada uma com o seu
+  aviso.
+- Outro `scale` ou o desempate antigo (`tie_break="smallest_int_num"`) só
+  pelo nome, e vão no nome do braço. Os scripts antigos de conferência do
+  iPLS pedem `scale=False` e o desempate antigo, e continuam reproduzindo o
+  que está no DIARIO.
+- Testes: um problema sintético em que `scale = TRUE` acha os dois intervalos
+  informativos e `FALSE` não; um cenário (semente 7, candidatos 4, 8, 12)
+  que separa argmin (8), desempate antigo (4) e novo (12); as duas bordas
+  marcadas, e nenhuma quando o escolhido fica no meio da grade e outro
+  candidato retém menos bandas fora do erro-padrão; e uma regressão no
+  Tecator real, partição 0, em que a versão antiga reproduz o CSV de produção
+  e a nova dá o que foi medido. Mutações: 4 no `scale`, 3 no desempate, 3 no
+  aviso duplo, 2 no caminho antigo e no critério de componentes, todas pegas.
+
+### O efeito (piloto, Tecator e Gasoline, `seed_split` 0–4)
+
+- **Só o `scale`:** Tecator com a mesma seleção em 3 de 5 e Jaccard 0,333 nas
+  outras 2; Gasoline com seleção diferente nas 5 (Jaccard 0,14 a 0,60). O R²
+  sobe em 6 das 10, fica igual em 3 e cai em 1.
+- **Com o desempate novo:** a escolha muda em 9 de 10 e vai quase sempre para
+  a **borda de cima** (`int_num` 30 em 7, 25 em 2). As bandas caem: Tecator de
+  20 para 6 a 16; Gasoline de 80 a 240 para 32 a 52 (192 numa). O R² fica
+  parecido em 7 e cai na Gasoline, partições 1 (0,9805 → 0,8876) e 2 (0,9745
+  → 0,9418).
+- Ou seja, a parcimônia em bandas empurra a escolha para o extremo de cima da
+  grade, que a orientação mandou não alargar; é o caso que o aviso duplo foi
+  pensado para mostrar. Quantas partições caem na borda dupla sai do piloto
+  clássico refeito, nas 30 partições dos quatro conjuntos.
+
+**Status:** segue **proposto**. A orientação decidiu os três itens, e não
+escreveu "aceito".

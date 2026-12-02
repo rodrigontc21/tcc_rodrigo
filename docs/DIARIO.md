@@ -5792,3 +5792,631 @@ originais do iPLS, do GA-PLS e do VIP não estão lidos: são de acesso
 fechado, e a ficha de cada um diz o que falta. O mais urgente é o do iPLS
 (Nørgaard et al., 2000), porque a grade de `int.num` do ADR 012 foi
 declarada sem ele.
+
+## 2026-11-25
+
+### A resposta da orientação às 11 perguntas
+
+A orientação respondeu a mensagem de 23/11 (export em `docs/orientacao/`,
+com o script `verify_refit_viability.py`), em 12 pontos. As decisões:
+1. **O reajuste sai**, opção (a), em definitivo; a (c) também. Ela mediu
+   antes de responder: o déficit do reajuste sobrevive a todas as receitas,
+   porque o orçamento de épocas transfere entre 80% e 100% das linhas, mas o
+   estado de convergência não. A assimetria com os clássicos se conserta do
+   outro lado: eles entregam também o modelo nas mesmas linhas das redes,
+   com o de 100% ao lado.
+2. **A receita está aprovada**, com três acréscimos: declarar o plano B
+   agora, pôr 4.000 épocas na grade e contar com a receita mudando os quatro
+   conjuntos.
+3. **A previsão do platô falhou** (p = 0,87 entre os `c`); o que concentra as
+   paradas é a partição. As 5 partições ruins do Mango ficam, declaradas, e
+   a fold de parada única vai para as limitações.
+4. **iPLS:** desempate pelo menor número de bandas retidas (não pelo
+   `int_num`), aviso de borda duplo, `scale = TRUE`, `"min"` declarado; não
+   alargar a grade.
+5. **GA-PLS:** (população, gerações) é sensibilidade de dois pontos; a
+   densidade 0,1 fica, declarada, e o Jaccard dele se lê contra o acaso
+   casado em tamanho.
+6. **CARS fiel:** a amostra com pico fica, e o colapso é resultado de
+   robustez.
+7. **Banda 663:** sai, com o motivo escrito antes de medir o efeito.
+8. **δ:** principal em RMSEP relativo ao `MeanArm`, secundário em R².
+9. **ADRs 018 a 022:** `k` do piloto; Jaccard do acaso ao lado; prior como
+   resultado; média mais dispersão; `seed_algo` diagonal; t com bootstrap ao
+   lado; Friedman com 4 blocos, descritivo; α = 0,05; grade em
+   `seed_split` 100–129; vírgula, PDF e figura 3 pela média.
+10. **Janelas:** ±25 nm no NIR, ±10 cm⁻¹ no Raman, só o alvo na métrica
+    principal.
+11. **OpenBLAS:** fica o BLAS de referência, e a invariância dos clássicos ao
+    BLAS entra na proveniência.
+12. **A ordem:** banda 663, reajuste e clássicos nas mesmas linhas, iPLS,
+    receita, PROTOCOLO para congelamento, e só depois `c_TOST`, varredura e
+    grade.
+
+E a frase do fim: "Continue medindo antes de aceitar o que eu digo." Juntei
+tudo num checklist temporário (`docs/tarefas_orientacao_25_11.md`), a ser
+apagado quando cada item estiver registrado aqui, nos ADRs ou no PROTOCOLO.
+
+### A banda 663 sai do eixo (passo 1)
+
+Escrevi o motivo no ADR 007 **antes** de medir qualquer efeito (adendo de
+25/11): depois do SNV, a banda 663 mede o fator de escala do espectro, e não
+a amostra. A orientação mandou aplicar a mesma regra às bandas da ponta "se
+se comportarem igual", e medi antes de mexer
+(`scripts/conferir_bandas_ponta_bioprocess.py`, dados crus): as bandas do
+início do eixo não têm pico, e só a última, a 1.869, tem pico fixo (96% dos
+espectros, réplicas a 0,057). Mas ela **não** se comporta igual: a altura
+acompanha a glicose (−0,25, contra −0,07 na 663). Pela regra, a 1.869 fica,
+e a pergunta vai à orientação.
+
+A retirada está em `_load_bioprocess`, antes do `sha256`, com uma trava que
+falha se o eixo da fonte mudar ou se o pico sumir; o eixo vai de 1.870 para
+1.869 bandas. Os sete scripts de conferência que indexam bandas pelo número
+passam `load("bioprocess", drop_artifact_bands=False)`, para continuar
+reproduzindo as saídas de 19/11. Testes: só a 663 sai, as duas travas, e a
+opção só vale no bioprocess; a mutação na retirada foi pega por 3 testes. Suíte: 354 passaram, 1 pulado. O efeito sobre o R² ainda não foi
+medido (item 1.5, com o escopo a decidir).
+
+### Os documentos da resposta
+
+- **PROTOCOLO:** a ressalva do platô corrigida; as 5 partições ruins do
+  Mango declaradas e mantidas; a fold de parada única nas limitações; o δ em
+  RMSEP relativo, isto é, dividido pelo RMSEP médio do `MeanArm` de cada
+  conjunto (Gasoline 1,4772; Tecator 12,6753; Mango 2,4585; bioprocess
+  6,2422), e em R²; o teste t com bootstrap e α = 0,05.
+- **ADR 015** (sensibilidade de dois pontos, densidade, Jaccard contra o
+  acaso), **016** (colapso do CARS fiel como robustez), **018** (`k` do
+  piloto), **019** (Jaccard do acaso, prior, dispersão), **020** (os cinco
+  itens), **021** (grade 100–129, diagonal, BLAS na proveniência) e **022**
+  (figuras), cada um com a seção de 25/11.
+- **`janelas_quimicas.md`:** a seção "Decidido pela orientação".
+- **Status:** nenhum ADR passou a "aceito". A orientação escreveu
+  "aprovado" em itens soltos (018/2, 018/4, 019/2, 019/3, 020/5, 021/3, a
+  receita, o piloto do bioprocess), e não "aceito" em ADR nenhum; os
+  status seguem a palavra dela.
+
+### Código pequeno: janelas por unidade e a dispersão do Jaccard
+
+- **Janelas:** `windows()` passou a usar a meia largura declarada por
+  unidade do eixo (`HALF_WIDTH`: 25 em nm, 10 em cm⁻¹); um teste confere que
+  a unidade declarada de cada conjunto é a do eixo carregado. Duas mutações
+  pegas.
+- **Reprodutibilidade:** `reproducibility_spread` devolve, por braço, a
+  média do Jaccard entre os grupos, o desvio-padrão amostral e o número de
+  grupos; a `reproducibility` antiga ficou igual. A primeira versão do
+  teste tinha 2 grupos, em que média e mediana coincidem, e a mutação
+  "mediana no lugar da média" passava; com 3 grupos ela é pega.
+
+Suíte no fim do dia: 361 passaram, 1 pulado.
+
+## 2026-11-26
+
+### O reajuste sai da rede (passo 2 da resposta de 25/11)
+
+A orientação decidiu em 25/11: sem reajuste, em definitivo (ADR 017, seção
+de 25/11). Tirei o reajuste do `GateArm.fit`: a rede volta a treinar uma vez,
+nas 4 folds internas que não são a de parada, parando pela fold de parada e
+ficando com a melhor época; `n_fits` volta a 1; a receita configurável fica.
+O `tests/test_gate.py` voltou byte a byte ao de `cd68ddb`, o último antes do
+reajuste, e o `rodar_grade_final.py` voltou a conferir o R² das redes contra
+a varredura de 12/11.
+
+**Conferência.** A varredura de 12/11 foi gravada antes de o reajuste
+existir, então, sem ele, os números têm de voltar exatamente. Voltaram: as
+76 redes da `seed_split` 0 da varredura (B3, B2' e B5, nos quatro conjuntos;
+o bioprocess com o eixo completo, como na varredura) dão R², `d` e melhor
+época iguais até a 6ª casa, com `n_fits` = 1. A conferência do
+`rodar_grade_final.py`, rodada sobre o ensaio de 17/11 (com o reajuste),
+acusou o R² das 57 redes e o `d` das 30 de porta treinável, e deixou passar
+os clássicos. Três mutações (prior de todas as linhas, dois ajustes,
+padronização do treino inteiro), todas pegas. Suíte: 357 passaram, 1 pulado
+(os 4 a menos são os testes do reajuste).
+
+### Os clássicos nas linhas das redes: (a) ou (b)?
+
+A outra metade do passo 2: os clássicos passam a entregar também o modelo
+ajustado nas mesmas 4 folds que as redes usam. A mensagem deixa duas
+leituras: (a) as bandas do modelo de 100% com o PLS reajustado nas 4 folds;
+(b) a seleção também feita nas 4 folds. Medi antes de escolher
+(`scripts/medir_classicos_80_100.py`, `results/medida_classicos_80_100.csv`;
+`seed_split` 0 do Tecator, do Gasoline e do Mango, seis braços; piloto):
+- os modelos de 100% batem com os CSVs das 30 partições;
+- a seleção da (b) é a que a busca já faz na fold 0 para o hiperparâmetro
+  escolhido, nos 15 casos (os cinco braços que selecionam, nos três
+  conjuntos): as duas custam o mesmo, um PLS a mais;
+- |ΔR²| entre (a) e (b) ≤ 0,007, sem direção;
+- iPLS e VIP dão as mesmas bandas nos dois modelos (Jaccard 0,98–1,00),
+  menos o iPLS no Gasoline (0,67, de 80 para 120 bandas); no GA-PLS e no
+  CARS o Jaccard entre 100% e (b) fica entre 0,12 e 0,42, a mesma faixa de
+  duas sementes nas mesmas linhas no ensaio de 17/11 (0,07 a 0,50).
+
+## 2026-11-27
+
+### Os clássicos entregam dois modelos (opção (b))
+
+Com custo e desempenho iguais, fiquei com a (b), a leitura estrita de "todo
+modelo entregue vê as mesmas linhas": nenhuma banda do modelo das 4 folds
+viu a fold de parada. Fica para confirmar com a orientação, junto com a
+pergunta de qual modelo dá a seleção do Jaccard e do `k` (por ora, o de
+100%).
+
+- `FitRowsModel` e `fit_rows_model` nos seis braços clássicos; o modelo de
+  100% não mudou (R² igual aos CSVs, `n_fits` com um a mais, e o de 80%
+  igual à medida da (b), nos 12 casos do Tecator e do Gasoline).
+- `Result` com os campos `*_fit_rows`, gravados e lidos pelo executor
+  (arquivo antigo volta com None); nas redes, são o próprio modelo.
+- A decomposição usa o modelo das 4 folds por padrão (`model="fit_rows"`),
+  o de 100% com `model="full"`, e recusa campo ausente nos braços da conta
+  em vez de trocar de modelo em silêncio. Os scripts que decompõem
+  resultados antigos passam `model="full"`.
+- Uma falha minha, achada na conferência: a primeira versão recusava campo
+  ausente em qualquer braço, até nos que não entram na conta (o CARS, o
+  `MeanArm`). Corrigi, com teste.
+- Testes de ponta a ponta no Tecator: clássico e rede recebem a mesma fold
+  0, e cada termo da decomposição é a diferença exata dos R² dos modelos
+  das 4 folds, com a soma fechada. Mutações: 5 no modelo das 4 folds, 6 no
+  `Result`, no executor e na decomposição, 3 de ponta a ponta, todas pegas.
+  Suíte: 377 passaram, 1 pulado.
+
+### O ensaio da grade refeito
+
+Rodei o ensaio de novo, em pasta nova (`results/grade_ensaio_27_11`; o de
+17/11 ficou em `grade_ensaio`): 243 de 243, 0 erro, 18,5 min, e a
+conferência sem problema (clássicos iguais aos CSVs com um ajuste a mais,
+redes iguais à varredura de 12/11 também no R², decomposição fechada, hash
+do Tecator, nenhuma réplica idêntica, `k` 14, 60 e 132 como antes). Contra o
+ensaio de 17/11, os 36 clássicos têm predições idênticas, e as 207 redes
+mudaram. B4 − A1 na partição 0 (piloto, só leitura): Tecator −0,0035 →
+−0,0039; Gasoline −0,0223 → −0,0101; Mango −1,3424 → −0,2554. No Mango, quase
+toda a diferença vem de tirar o reajuste.
+
+O `.gitignore` passou a incluir `results/medida_classicos_80_100.csv`, que um
+teste lê.
+
+## 2026-11-30
+
+*(Entrada escrita em 01/12, ao notar que o dia 30/11 tinha ficado sem
+registro no DIARIO; os detalhes e as contagens estão nos itens 3.1 a 3.6 do
+checklist de 25/11 e no ADR 012, de onde vêm os números abaixo.)*
+
+### O iPLS na forma decidida em 25/11
+
+- **Desempate pelo menor número de bandas** (`fewest_bands_within_one_se`,
+  agora em `base.py`); o antigo fica como `tie_break="smallest_int_num"`.
+  Medido no piloto (Tecator e Gasoline, partições 0–4): a escolha muda em 9
+  de 10, quase sempre para a borda de cima da grade de `int_num`; bandas
+  menos numerosas; R² parecido em 7, com quedas na Gasoline (partição 1:
+  0,9805 → 0,8876; partição 2: 0,9745 → 0,9418).
+- **`scale = TRUE`** repassado ao `mdatools` na busca e no ajuste final.
+  Com `scale=False` os 10 casos batem com os CSVs; com `TRUE`, o Tecator
+  igual em 3, a Gasoline muda nas 5.
+- **Aviso de borda duplo** (`int_num_edge` e `n_bands_edge`).
+- **`NCOMP_SELCRIT = "min"` passado explicitamente.** O ADR 012 dizia que o
+  parâmetro estava exposto, e ele nunca foi passado (valia o default, que é
+  o mesmo "min"; conferido). Corrigido no ADR.
+- Regressão no Tecator real, partição 0: a versão antiga reproduz o CSV de
+  produção (R² 0,955589, `n_ajustes` + 1); a nova dá `int_num` 30, as
+  bandas {13, 14, 15, 34, 35, 36}, as duas bordas e R² 0,964297.
+- Os 5 scripts antigos do iPLS pedem `scale=False` e o desempate antigo,
+  para reproduzir o que está escrito antes.
+- Suíte ao fim do dia: 384 passaram, 1 pulado.
+
+### O piloto clássico refeito: Tecator e Gasoline
+
+`rodar_bracos_30_particoes.py` ganhou `--versao` (grava em CSV novo, sem
+tocar no piloto antigo) e as colunas `int_num` e `bordas`. Tecator e
+Gasoline nas 30 partições (`_30_11`): PLS, GA-PLS, CARS e CARS fiel iguais
+ao piloto antigo com `n_ajustes` + 1, e o VIP igual à conferência da grade
+nova, em 30/30 nos dois. iPLS: bandas medianas 20 → 8 (Tecator) e 160 → 48
+(Gasoline); R² novo − antigo mediano +0,0013 e +0,0007, com uma partição da
+Gasoline em −0,170. O Mango começou (partições 0–3) e continuou na noite
+de 30/11 para 01/12 (entrada de 01/12).
+
+## 2026-12-01
+
+### O piloto clássico refeito (rodada da noite de 30/11 para 01/12)
+
+O piloto clássico refeito nas `seed_split` 0–29, com o código final de
+25/11 (banda 663 fora, iPLS com `scale = TRUE` e desempate por menos bandas,
+modelo das 4 folds), gravado sem tocar no piloto antigo
+(`results/bracos_<conjunto>_30_particoes_<versão>.csv`):
+
+- Tecator e Gasoline (`_01_12`, com as colunas `int_num` e `bordas`):
+  iguais aos de 30/11 em 180/180 linhas. Borda do iPLS: dupla em 19 de 30
+  no Tecator e em 4 de 30 na Gasoline.
+- Mango (`_30_11`), completo: PLS, GA-PLS, CARS e CARS fiel iguais ao
+  piloto antigo com `n_ajustes` + 1 em 30/30; VIP igual à conferência da
+  grade nova em 30/30. iPLS com `int_num` 10 (borda de baixo) em 23 de 30 e
+  nenhum na borda de bandas.
+- Bioprocess sem o iPLS (`_30_11`): partições 0–18, parado no prazo.
+
+O bioprocess parou duas vezes por falta de memória no WSL. A causa: o
+`ProcessPoolExecutor` reaproveitava os processos, e a memória acumulava de
+uma partição para a outra (10,4 GB na 1ª leva, 15,6 GB de 16 GB na 2ª).
+Depois de cada OOM, o serviço do WSL caía até um `wsl --shutdown`. Correção
+em `scripts/rodar_bracos_30_particoes.py`: um processo novo por partição
+(`max_tasks_per_child=1`); nenhum número muda. Depois dela, pico de 10,5 GB.
+Suíte: 384 passaram, 1 pulado.
+
+### O `k` escrito no PROTOCOLO
+
+Pela regra do ADR 018 (`paired_k`: média agrupada do tamanho das seleções
+do iPLS, VIP, GA-PLS e CARS `protocolo`, nas 30 partições do piloto), com o
+piloto refeito: Tecator 14, Gasoline 61, Mango 137. O bioprocess fica
+pendente até o piloto dele fechar. No ensaio de 27/11, com o piloto antigo,
+eram 14, 60 e 132: a mudança vem do iPLS novo e da grade nova do VIP. Os
+tamanhos são os do modelo de 100% das linhas; se a decisão em aberto 16
+mandar usar o das 4 folds, o `k` é recalculado pela mesma regra.
+
+### A receita: o 4.000 e o plano B (item 4.1)
+
+Os dois acréscimos que a orientação pediu em 25/11 antes de rodar a
+escolha da receita, em `src/tcc/recipe_selection.py`:
+
+- **4.000 épocas, paciência 400**, na grade de orçamento: dez candidatos.
+  Sem ele, o 2.000 que o Mango parece precisar seria escolhido na borda.
+- **Plano B**, na regra dela: se nenhum candidato for admissível, fica o
+  de menor número de treinos com a melhor época dentro da paciência, com a
+  contagem declarada (`plan_b` e `early_stops` na saída de `choose()`).
+  Duas leituras minhas, a confirmar (decisão em aberto 21 do PROTOCOLO): o
+  filtro de `d_s / g_s` continua valendo no plano B, porque é ele que pega
+  o treino quebrado; e o empate na contagem vai à regra de um erro-padrão.
+
+Conferido em quatro casos montados (plano B, empate, nenhum no filtro 1,
+escolha normal na borda de 4.000). Testes ajustados às contagens e à borda
+nova. Suíte: 384 passaram, 1 pulado, a mesma contagem.
+
+A suíte da tarde travou numa conexão ao Hugging Face: depois do reinício
+do WSL, o DNS resolve mas nenhuma conexão TCP sai do WSL (o Windows tem
+rede). Os dados estão em cache, e a suíte rodou com `HF_HUB_OFFLINE=1
+HF_DATASETS_OFFLINE=1`. Um teste que depende de rede para ler dado em cache
+é fragilidade a resolver.
+
+### Testes e mutações do plano B (item 4.2)
+
+Oito testes novos em `tests/test_recipe_selection.py` (13 → 21): o 4.000
+com paciência 400; a escolha normal não é plano B e declara contagem 0; um
+candidato admissível sempre ganha de qualquer um do plano B, mesmo pior no
+RMSE; o plano B pega a menor contagem e a declara; ele mantém o filtro de
+`d_s / g_s`; o empate na contagem vai à regra de um erro-padrão; sem nenhum
+candidato no filtro 1, `None`; e o plano B nunca escolhe com contagem zero.
+
+Oito mutações, todas pegas, com o arquivo restaurado e o hash conferido:
+tirar o 4.000; plano B sem o filtro 1; plano B pelo menor RMSE em vez da
+contagem; `plan_b` sempre falso; contagem declarada sempre 0; empate sem a
+regra de um erro-padrão; `<` no lugar de `<=` na janela da paciência; plano
+B devolvendo candidato sem filtro nenhum. Suíte (offline, a rede do WSL
+segue fora): 392 passaram, 1 pulado.
+
+### O script da escolha da receita (item 4.3)
+
+`scripts/escolher_receita.py`: roda os quatro braços da decomposição de
+rede (B1, B2, B3, B4-limpo) com cada um dos dez candidatos, nas `seed_split`
+0–29 com `seed_algo` 0, pelo `evaluate()`, e grava só o que a escolha usa:
+o RMSE na fold de parada na melhor época, a melhor época e, no B4-limpo, o
+`d`, o `g` e o `d/g`. Nenhuma métrica de teste é gravada nem impressa. O
+`resumo` monta os `CandidateResult` (o RMSE de cada partição é a média dos
+quatro braços) e chama `choose()`, com o plano B.
+
+Ensaio no Tecator, partições 0 e 1, receitas `artigo` e
+`lr0.01_e500_p50` (`results/ensaio_receita_01_12.csv`): o B4-limpo com a
+receita do artigo repete o `results/c_tost.csv` de 12/11 em `d`, `g`, `d/g`,
+melhor época e épocas, nas duas partições. A média, o erro-padrão e o
+limite do resumo batem com a conta à mão. Apaguei um braço do CSV e rodei de
+novo: só ele rodou, com o mesmo valor.
+
+Estimativa do 4.4 antes de rodar, no pior caso (todo treino até o fim do
+orçamento, com os ms por época do `c_tost.csv`): 41 h de CPU, cerca de
+10,3 h com 4 processos; o bioprocess é três quartos disso.
+
+Uma diferença de contagem a registrar: a orientação falou em "570 por
+candidato" ao propor o plano B, que era o número de treinos da varredura de
+`c` (19 braços × 30). A escolha, como o PROTOCOLO declarou em 17/11, roda 4
+braços, então são 120 treinos por candidato e conjunto. A regra do plano B
+não muda com isso.
+
+### A escolha da receita: primeira rodada travou (item 4.4)
+
+Começou às 18:51, depois da suíte com rede, pelo Tecator (300 tarefas; os
+orçamentos de 4.000 épocas primeiro). Meio minuto depois o pool parou em 32
+tarefas, exatamente 4 processos × 8 tarefas cada, e ficou parado até o
+prazo das 22:20, sem erro e com a máquina ociosa (carga 0, memória livre).
+
+A causa, medida: no Python 3.12.3 do WSL, o `ProcessPoolExecutor` com
+`max_tasks_per_child` maior que 1 trava quando os processos chegam ao limite
+e precisam ser trocados. Reproduzido fora do TCC, com uma função que só
+dorme 0,05 s, 4 processos e 60 tarefas: com 2, 4 e 8 tarefas por processo
+trava sempre; com 1 termina. O `rodar_bracos_30_particoes.py` usa 1 e
+rodou a noite inteira; o `escolher_receita.py` tinha ficado com 8.
+Corrigido para 1 (`TAREFAS_POR_PROCESSO`, com o motivo no comentário).
+Conferido: 8 tarefas do Tecator com 4 processos, todas terminaram.
+
+O que ficou gravado em `results/escolha_receita.csv` vale (cada linha só
+entra quando os 4 braços da tarefa terminam, e a retomada pula o que já
+está lá):
+- Tecator, `lr0.01_e4000_p400` e `lr0.003_e4000_p400`, partições 0–15;
+- Tecator, `artigo`, partições 0–7 (as 8 da conferência da correção).
+
+Conferência dos valores:
+- B4-limpo com a receita do artigo contra `results/c_tost.csv` (12/11):
+  d, g, d/g, melhor época e épocas iguais nas 8 partições;
+- os 4 braços com a receita do artigo, partição 0, contra o ensaio da
+  grade de 27/11 (`seed_algo` 0): melhor época e RMSE na fold de parada
+  iguais nos 4;
+- nenhuma linha repetida.
+
+Primeira observação, ainda sem escolha (faltam candidatos e partições):
+os dois candidatos de 4.000 épocas param cedo no Tecator. Em 64 treinos
+cada (16 partições × 4 braços), a melhor época ficou dentro da paciência
+(≤ 400) em 18 (`lr0.003`) e 21 (`lr0.01`) treinos, nos quatro braços.
+O artigo, nas 8 partições, nenhum. Pelo filtro 2, os candidatos de
+4.000 épocas já não são admissíveis no Tecator.
+
+Falta o resto do 4.4: Tecator (oito candidatos e as partições que faltam),
+Gasoline, Mango e bioprocess. Retoma com o mesmo comando, de onde parou.
+
+## 2026-12-02
+
+### A escolha da receita: Tecator, Gasoline e Mango (item 4.4)
+
+Rodada da noite, de 02:40 em diante, com o pool corrigido (um processo por
+tarefa). Um conjunto de cada vez: Tecator terminou às 02:46, Gasoline às
+02:53, Mango às 03:42; o bioprocess começou às 03:42. Às 02:39 a rodada
+começou com prazo 10:15 e foi parada e retomada às 02:40 com prazo 11:15,
+a pedido; perdeu só as tarefas em andamento, refeitas pela retomada.
+
+Conferência dos três conjuntos:
+- completude: 1.200 linhas cada (10 receitas × 30 partições × 4 braços),
+  nenhuma repetida;
+- B4-limpo com a receita do artigo contra `results/c_tost.csv` (12/11):
+  d, g, d/g, melhor época e épocas iguais em 30/30 nos três;
+- os 4 braços com a receita do artigo, partição 0, contra o ensaio de
+  27/11: 4/4 no Tecator e no Gasoline. No Mango não há o que comparar: o
+  ensaio de 27/11 rodou as redes do Mango em modo de ensaio (braços com
+  `[ensaio]` no nome), não na forma da escolha.
+- a escolha refeita à mão, pela regra declarada, a partir da tabela do
+  `resumo`: mesma receita e mesmo limite nos três.
+
+Resultado (`python -B escolher_receita.py resumo`; RMSE na fold de parada,
+média das 30 partições, média dos 4 braços):
+
+| Conjunto | Escolha | Plano B | Admissíveis | Limite de 1 EP | Borda |
+|---|---|---|---|---|---|
+| Tecator | `lr0.01_e1000_p100` | não | 3 de 10 | 1,5816 | lr na inferior |
+| Gasoline | `artigo` | sim (14 paradas cedo) | 0 de 10 | 0,2967 | as duas inferiores |
+| Mango | `lr0.003_e4000_p400` | não | 5 de 10 | 0,9741 | as duas superiores |
+
+O que explica cada uma:
+- Tecator: os candidatos de 2.000 e 4.000 épocas param cedo (13 a 33
+  treinos) e três deles passam de 5× na faixa de d/g. Entre os admissíveis,
+  o de 1.000 épocas tem o menor RMSE (1,5340) e é o único dentro de um
+  erro-padrão. O artigo cai pelo filtro 2 por 1 treino só.
+- Gasoline: todos os dez têm treinos com a melhor época dentro da
+  paciência (14 a 94), então vale o plano B. Fica fora só o
+  `lr0.003_e4000_p400` (faixa de d/g 10×); dos outros, o artigo tem menos
+  paradas cedo (14) e é escolhido. As 14 são todas do B1 (`mlp_full`),
+  como o ensaio de 27/11 já mostrava (melhor época 28 e 27 com a paciência
+  30). Os candidatos maiores dão RMSE menor (0,2267 contra 0,2826), mas o
+  plano B olha primeiro as paradas cedo.
+- Mango: o artigo cai pelos dois filtros (faixa de d/g 66,6×, a mesma do
+  `c_tost.csv`, e 20 paradas cedo). O de 4.000 épocas com lr 0,003 é
+  admissível e o de menor RMSE entre os admissíveis (0,9677), e é o único
+  dentro de um erro-padrão.
+
+Avisos de borda, que o `choose()` emite como declarado: no Mango a escolha
+ficou na borda superior nos dois eixos (4.000 épocas, o maior orçamento, e
+lr 0,003). Os RMSE ainda caíam do 2.000 para o 4.000 no Mango (1,10 para
+0,97). Isso vai para a orientação junto com o plano B do Gasoline.
+
+### A escolha da receita: bioprocess (item 4.4 completo)
+
+O bioprocess terminou às 06:24, na primeira tentativa, sem nenhuma parada.
+O 4.4 está completo: 4 conjuntos × 10 receitas × 30 partições × 4 braços,
+1.200 linhas por conjunto, nenhuma repetida.
+
+| Conjunto | Escolha | Plano B | Admissíveis | Limite de 1 EP | Borda |
+|---|---|---|---|---|---|
+| Bioprocess | `lr0.003_e500_p50` | não | 6 de 10 | 1,8515 | lr na superior |
+
+Os seis admissíveis são os de até 1.000 épocas; os de 2.000 e 4.000 param
+cedo (35 a 93 treinos), quase tudo nos braços com peso por banda (B2, B3 e
+B4-limpo). Nenhum passa de 1,8× na faixa de d/g. O menor RMSE entre os
+admissíveis é o `lr0.003_e1000_p100` (1,8234); dentro de um erro-padrão
+ficam ele, o `lr0.01_e1000_p100` e o `lr0.003_e500_p50`, e o mais barato é
+o de 500 épocas. As diferenças entre todos os dez são pequenas (1,81 a
+1,93). Escolha refeita à mão a partir da tabela do `resumo`: a mesma.
+
+**O B4-limpo do artigo no bioprocess não repete o `c_tost.csv` (0/30), e a
+causa foi medida.** O `c_tost.csv` é de 12/11, com o eixo inteiro (1.870
+bandas); a banda 663 saiu do bioprocess em 25/11 (adendo ao ADR 007), e a
+escolha roda com 1.869. Conferido rodando o B4-limpo com a receita do
+artigo nas partições 0 e 4 dos dois jeitos:
+- com o eixo inteiro (`load(..., drop_artifact_bands=False)`): d/g 0,085943
+  e 0,132650, melhor época 115 e 170, exatamente o `c_tost.csv`;
+- sem a banda 663: 0,123500 e 0,107035, épocas 151 e 127, exatamente a
+  rodada nova.
+A diferença é só a retirada da banda. A consequência a registrar: o
+`c_tost.csv` do bioprocess é de antes da banda 663 sair; o `c` do TOST
+calculado com ele não é o do eixo de agora. (O ensaio de 27/11 não tem o
+bioprocess, então não há o que comparar na partição 0.)
+
+Resumo das quatro escolhas:
+
+| Conjunto | Receita escolhida | Como |
+|---|---|---|
+| Tecator | `lr0.01_e1000_p100` | regra normal |
+| Gasoline | `artigo` | plano B (nenhum admissível) |
+| Mango | `lr0.003_e4000_p400` | regra normal, borda superior nos dois eixos |
+| Bioprocess | `lr0.003_e500_p50` | regra normal |
+
+Para a orientação: o plano B no Gasoline, a borda superior no Mango e o
+`c_tost.csv` do bioprocess anterior à retirada da banda 663.
+
+### A receita por conjunto no PROTOCOLO (item 4.5)
+
+Subseção "A receita escolhida" na seção da receita do PROTOCOLO: a tabela
+das quatro escolhas (receita, como, admissíveis, RMSE e erro-padrão, limite,
+paradas cedo, faixa de d/g), o plano B do Gasoline com a contagem declarada
+(14 de 120) e a observação de que a regra literal da orientação daria a
+mesma receita, a borda do Mango e as consequências (a receita do artigo
+fica só no Gasoline e no modo da literatura; os `c_TOST` são medidos de
+novo). Em "Decisões em aberto", adendo à 21 e a pergunta 22 (a borda do
+Mango: fica ou a grade se estende).
+
+### O `k` do bioprocess vai pendente
+
+Decidido pelo Rodrigo: o PROTOCOLO vai para congelamento com o `k` do
+bioprocess pendente, escrito como "sai da regra quando o piloto terminar".
+Medido antes, para ver se dava para adiantar um número: no piloto antigo
+(com a banda 663 e o iPLS antigo), a média dos quatro braços era 334, com o
+iPLS em 802 bandas, o VIP em 240, o GA-PLS em 200 e o CARS em 94. No piloto
+novo, partições 0–18, o VIP dá 258, o GA-PLS 200 e o CARS 92, e o iPLS não
+rodou. Como o iPLS pesa mais que os outros três juntos e mudou de regra em
+30/11, qualquer número hoje seria palpite.
+
+### O valor do δ: o próprio piso (pergunta 19)
+
+Decidido pelo Rodrigo, antes da grade final: δ = o próprio piso de ruído de
+cada conjunto. Principal, em RMSEP relativo ao `MeanArm` (desvio-padrão ÷
+média nas 100 partições): Gasoline 0,1185, Tecator 0,0891, Mango 0,0160,
+bioprocess 0,0125 (contas refeitas da tabela do piso: 0,11847, 0,08906,
+0,01599, 0,01253). Secundário, em R²: o desvio-padrão do R² do `MeanArm`
+(0,1466, 0,0517, 0,0023, 0,0030).
+
+O motivo: é o menor δ que a regra do PROTOCOLO permite (abaixo do piso é
+ruído de partição); é o lado conservador contra a tese, que é deflacionária
+(δ maior facilita declarar equivalência); e não acrescenta número livre, porque
+um δ acima do piso pediria uma justificativa de relevância prática para a
+qual não há medida nem fonte lida. Os valores já estavam medidos e não
+dependem de resultado de braço.
+
+O PROTOCOLO dizia que o piso era limite inferior "não o próprio δ", e que o
+δ consideraria o custo/benefício prático. A frase ficou registrada, marcada
+como substituída em 02/12. O código não muda: o `tost()` recebe o δ como
+argumento. Vai à orientação para confirmação, com o protocolo.
+
+### Trechos desatualizados do PROTOCOLO e do checklist (antes de mandar)
+
+Conferência do TCC 1 contra o pipeline (Estágios 0–4, fatia mínima,
+protocolo congelado com δ, piloto). Os critérios dos Estágios 0, 1, 3 e 4
+têm teste; a fatia mínima foi além (decomposição inteira no Tecator); o
+piloto cobre os quatro conjuntos. Faltam o congelamento, o portão do
+Estágio 2 (pergunta 11) e duas perguntas de 21/09 sem resposta (ADR 007,
+aprovação definitiva; ADR 008, R pelo `rpy2`).
+
+Corrigido, sem apagar o texto antigo (cada troca marcada com a data):
+- "Status" do PROTOCOLO: dizia que o congelamento esperava a pergunta 14
+  (respondida em 12/11); agora diz o que fechou e o que bloqueia (16, 19,
+  21, 22 e 11);
+- seção "Hipóteses e braços": "Nada aqui foi aprovado" deixou de valer em
+  12/11; agora com as palavras da orientação ("aceita", "eu confirmo
+  também"), sem trocar o status por "aceito";
+- seção "Partição": o ADR 009 aparecia como "proposto, pendente de
+  aprovação"; é aceito desde 12/11 (palavra da orientação);
+- checklist de reprodutibilidade: situação de 02/12, item 9 com os `k`, e
+  "O que falta" refeito.
+
+Ficou como está, de propósito: o título "Partição (provisório)", porque a
+estratificação por quantil de `y` continua "em aberto" na seção e não está
+na tabela de decisões em aberto.
+
+### Escopo do congelamento e a estratificação
+
+Decidido pelo Rodrigo: o PROTOCOLO congela quando o que é do TCC 1 pelo
+pipeline estiver correto (Estágios 0 a 4, δ, piloto); o que é do TCC 2 e
+estiver em aberto fica declarado e o protocolo é reaberto depois, com cada
+mudança declarada, antes da grade final. Escrito no "Status" do PROTOCOLO.
+Pela regra, bloqueiam: a estratificação (Estágio 0), a pergunta 11 (portão
+do Estágio 2), o ADR 007 (Estágio 1), o ADR 008 (Estágio 2) e a confirmação
+do δ. Ficam para reabrir: 16, 21, 22, o `k` do bioprocess, 17, 18 e 20.
+
+Estratificação por quantil de `y`: **não**, decidido pelo Rodrigo. Motivo
+medido: o piso de ruído das 100 partições do `MeanArm`, e o δ, que é o
+próprio piso, saíram da partição sem estratificação (`_split_train_test` em
+`src/tcc/protocol.py` é uma permutação por grupos); estratificar mudaria as
+partições e pediria medir de novo o piso e o δ. A seção "Partição" deixou
+de ser provisória.
+
+### Busca de valores publicados para o portão do Estágio 2 (pergunta 11)
+
+Busca na web (02/12), por iPLS, VIP e GA-PLS no Gasoline (60 amostras,
+octano, 401 bandas) e no Tecator (gordura). Achado e conferido no PDF:
+
+- **Zhong et al. (2023), *Molecules* 28(15):5672, Tabela 3, Gasoline** (a
+  mesma referência do CARS, ADR 016), lida no texto do PDF:
+  FULL-PLSR RMSEP 0,180 (401 variáveis, 6 componentes); **VIP-PLSR RMSEP
+  0,184 (82 variáveis, 6 componentes)**; **BIPLS RMSEP 0,144 (162
+  variáveis, 3 componentes)**; CARS-PLSR 0,240 (7, 4). Divisão: 45/15 pelo
+  Kennard-Stone (Seção 4.3). Regra do VIP, na introdução: variável
+  significativa quando a média do VIP e um desvio-padrão do bootstrap passam
+  de 1,0. O BIPLS é o iPLS para trás (deixa um intervalo de fora por vez); o
+  número de intervalos não é dito. O pré-processamento do Gasoline não é
+  dito (a centragem é o padrão declarado na Seção 2.1, para o solvente).
+- **Tecator:** nenhum valor publicado de iPLS, VIP ou GA-PLS achado. Um
+  candidato, Xu et al. (2007), "Variable-weighted PLS", *Chemom. Intell.
+  Lab. Syst.*, pp. 140–143, cita i-PLS, GA e VIP, mas está atrás de
+  paywall (403) e o resumo não diz quais conjuntos usa.
+- **GA-PLS:** nenhum valor publicado nos dois conjuntos.
+
+Limites da busca: só web, artigos pagos não lidos. Fica escrito como busca
+feita, não como prova de que não existe.
+
+### O VIP contra Zhong et al. (2023) (portão do Estágio 2)
+
+`scripts/comparar_vip_zhong.py`, na divisão Kennard-Stone 45/15 do Zhong
+(o controle reproduz o PLS completo: 0,150 / 0,252 / 0,180). Três leituras
+da regra do VIP declaradas antes de rodar: A (VIP > 1) RMSEP 0,236 com 79
+variáveis; B1 (média − dp do bootstrap > 1) mediana 0,223 com 76; B2 (média
+> 1) 0,187 com 84 e 7 componentes. Publicado: 0,184, 82 variáveis, 6
+componentes. Pelo critério declarado (não acima do publicado), não passa.
+
+Diagnóstico depois de ver o resultado: B2, semente 0, dá 82 variáveis, e
+com 6 componentes RMSECV 0,260 e RMSEP 0,184, os três números da Tabela 3.
+A diferença é só a escolha de componentes (nossa regra: menor RMSECV, 7
+componentes, 0,257; a do artigo admite o ponto de inflexão, 6, 0,260).
+Escrito no ADR 014, com a decisão do portão para a orientação.
+
+Decidido pelo Rodrigo: o portão do Estágio 2 (pergunta 11) fecha com o
+artigo como evidência, e a pergunta sai da mensagem à orientação. Registrado
+no PROTOCOLO, no ADR 014 e no checklist, com os números, inclusive o de que
+o critério declarado do VIP não passou e a reprodução exata é do diagnóstico.
+
+### ADR 008: a linguagem dos clássicos era decisão do Rodrigo
+
+O Rodrigo contou que a orientação, em conversa presencial (data não
+registrada), disse que a escolha da linguagem dos braços clássicos era
+dele, por qual implementação desse valores melhores e corretos. Registrado
+no ADR 008 e na pergunta 6 do PROTOCOLO como decisão dele por delegação,
+com a evidência do portão do Estágio 2. O status do ADR passou a
+"decidido pelo Rodrigo, por delegação da orientação" (nem "proposto", que
+sugere pendência, nem "aceito", que sugere aprovação escrita dela). Sai da
+mensagem.
+
+### O efeito da banda 663 no bioprocess (item 1.5) e o piloto 3.6 completo
+
+A rodada das partições que faltavam (19–29, sem o iPLS, 3 processos)
+terminou às 17:13 com código 0: `results/bracos_bioprocess_30_particoes_30_11.csv`
+tem as 30 partições × 5 braços (PLS, VIP, GA-PLS, CARS, CARS fiel). Log em
+`results/piloto_30_11_bioprocess.log`.
+
+O efeito, como informação e não como justificativa (a banda saiu pelo
+motivo escrito antes de medir, ADR 007): sem a banda menos com a banda,
+contra `results/bracos_bioprocess_30_particoes.csv` (piloto antigo, "com a
+banda 663 presente"), nas mesmas 30 partições.
+
+| Braço | ΔR² mediano | faixa ΔR² | partições em que o R² sobe | R² mediano (sem / com) |
+|---|---|---|---|---|
+| PLS | +0,0001 | −0,005 a +0,007 | 16/30 | 0,886 / 0,885 |
+| GA-PLS | −0,0015 | −0,164 a +0,016 | 9/30 | 0,882 / 0,881 |
+| CARS | +0,0009 | −0,002 a +0,006 | 24/30 | 0,894 / 0,893 |
+| CARS fiel | −0,0027 | −0,137 a +0,321 | 11/30 | 0,856 / 0,854 |
+| VIP | −0,0021 | −0,020 a +0,003 | 12/30 | 0,883 / 0,884 |
+
+No PLS, GA-PLS, CARS e CARS fiel a única diferença entre as duas rodadas é
+a banda (no Tecator e no Gasoline esses quatro repetiram o R² antigo em
+30/30). No VIP a diferença mistura a banda com a grade nova do braço.
+Leitura: o efeito mediano fica abaixo de 0,003 de R² em todos os braços;
+as faixas largas do GA-PLS e do CARS fiel são desses braços estocásticos
+(seleção muda de partição para partição), não de um efeito sistemático. O
+iPLS do bioprocess não rodou (cerca de 22 h); com ele sai o `k` do
+bioprocess, que segue pendente.

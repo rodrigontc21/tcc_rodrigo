@@ -2,8 +2,25 @@
 
 ## Status
 
-**Provisório.** O congelamento espera a aprovação da mudança de desenho do
-parecer de 01/10 (pergunta 14). Até lá, qualquer item marcado como
+**Provisório, enviado para congelamento em 02/12/2026.** A orientação pediu,
+em 25/11, que o protocolo fosse para congelamento quando a receita (passo
+4) fechasse, sem esperar o `c_TOST`, a varredura e a grade. Fecharam: a
+banda 663 fora, o reajuste fora com os clássicos nas mesmas linhas das
+redes, o iPLS novo, o piloto clássico refeito com o `k` de três conjuntos
+(o do bioprocess vai pendente, pela mesma regra), a receita escolhida por
+conjunto e o valor do δ (o próprio piso, decidido em 02/12). O congelamento
+espera a resposta da orientação às decisões em aberto que o bloqueiam
+(16, 19, 21 e 22; a 11, do portão do Estágio 2, foi decidida em 02/12). *(Até 02/12 este
+parágrafo dizia que o congelamento esperava a pergunta 14, respondida em
+12/11.)*
+
+**O escopo do congelamento (decisão do Rodrigo, 02/12/2026).** Congela o
+que é do TCC 1 pelo pipeline (Estágios 0 a 4, o δ e o piloto), quando
+estiver correto. O que é do TCC 2 e ainda estiver em aberto não impede o
+congelamento: fica declarado como em aberto, e o protocolo é reaberto para
+esses itens depois, com declaração explícita de cada mudança, sempre antes
+de rodar a grade final (`seed_split` 100–129), que é o que o pré-registro
+protege. Até o congelamento, qualquer item marcado como
 "decidido" reflete o que já está implementado e pode ainda mudar; qualquer item marcado como "em aberto" ou "provisório" é pendência
 declarada, não descuido.
 
@@ -19,7 +36,9 @@ do poder discriminante na seção do δ, os ajustes nos ADRs 009 e 013, a
 grade de `c` declarada com o valor do TOST por conjunto e a varredura de
 `c` refeita sob este protocolo. A grade e a regra do `c` do TOST foram
 declaradas em 12/11; falta medir o `c` do TOST de cada conjunto. "Faça a lista acima e mande o protocolo
-para congelamento."
+para congelamento." *(Em 25/11 a orientação mudou a ordem: o `c_TOST` dos
+quatro conjuntos e a varredura vêm depois da receita e do congelamento;
+ver o parágrafo de 02/12, acima.)*
 
 ---
 
@@ -36,7 +55,7 @@ instabilidade algorítmica pura, sem contaminação por mudança de folds.
 
 ---
 
-## Partição (provisório)
+## Partição (decidido; "provisório" até 02/12/2026)
 
 - `test_size = 0.25`, sem estratificação.
 
@@ -53,8 +72,9 @@ o valor publicado acontece à parte, no modo "protocolo da literatura"
 hoje só tem divisão definida para o Tecator, 172/43; a do Gasoline entra
 quando aquele braço for ao portão de validação, no Estágio 2.)
 
-**Proposto ([ADR 009](ADR/009-particao-agrupada-por-amostra-fisica.md)),
-já implementado, pendente de aprovação:** partição e folds agrupadas por
+**Aceito em 12/11/2026 ([ADR 009](ADR/009-particao-agrupada-por-amostra-fisica.md)),
+implementado** *(até 02/12 dizia "proposto, pendente de aprovação")*:
+partição e folds agrupadas por
 amostra física. Tecator, Mango e bioprocess têm réplicas (várias medições
 da mesma amostra), que nunca ficam em lados diferentes do treino/teste nem
 das folds; o Gasoline não tem evidência de réplicas. O piso de ruído dos 4
@@ -73,9 +93,15 @@ pré-processamento e a sonda de y permutado do Tecator foram regenerados em
 10/11/2026. Detalhes no adendo do ADR 009, que continua proposto: a
 orientação decidiu a correção, não o ADR.
 
-**Em aberto**
-- Estratificação por quantil de `y`: sem ela, uma partição azarada pode
-  deixar o teste com faixa estreita do alvo.
+**Estratificação por quantil de `y`: não (decidido pelo Rodrigo em
+02/12/2026).** *(Até 02/12 este item estava "em aberto", com a ressalva de
+que, sem ela, uma partição azarada pode deixar o teste com faixa estreita
+do alvo.)* O motivo é medido: o piso de ruído das 100 partições do
+`MeanArm`, e com ele o δ declarado (o próprio piso), foram calculados com a
+partição sem estratificação. Estratificar agora mudaria as partições e
+obrigaria a medir de novo o piso e o δ. A ressalva fica como limitação: a
+variação da faixa do alvo entre partições entra no piso, porque o piso
+mede justamente a dispersão entre partições.
 
 ---
 
@@ -329,6 +355,56 @@ desde já.
 
 ---
 
+## Cardinalidade pareada `k` (fixada pelo piloto em 01/12/2026, [ADR 018](ADR/018-camada-de-selecao.md))
+
+O Jaccard compara a seleção de bandas de dois braços com o mesmo tamanho:
+os braços que dão um escore por banda (VIP e redes com porta) entram com as
+`k` bandas de maior escore. A regra foi decidida antes do valor (ADR 018,
+resposta da orientação de 25/11):
+
+- **Regra (`paired_k`):** a média, arredondada com 0,5 para cima, do
+  número de bandas retidas pelo iPLS, pelo VIP, pelo GA-PLS e pelo CARS
+  `protocolo`, juntando todas as execuções das `seed_split` 0–29 do
+  conjunto. O CARS `fiel` fica de fora.
+- **Por que do piloto:** o tamanho da seleção é parâmetro de método, não
+  resultado. A faixa 0–29 existe para fixar parâmetros assim, e tirar o `k`
+  da grade faria a métrica depender dos dados que ela mede.
+- **Fonte:** o piloto refeito com o código final dos clássicos (banda 663
+  fora, iPLS com `scale = TRUE` e desempate por menos bandas, grade nova do
+  VIP): `results/bracos_tecator_30_particoes_01_12.csv`,
+  `results/bracos_gasoline_30_particoes_01_12.csv` e
+  `results/bracos_mango_30_particoes_30_11.csv`, coluna `n_bandas`
+  (120 execuções em cada: 4 braços × 30 partições).
+- **Faixa de sensibilidade (`k_grid`):** fatores 0,5, 0,75, 1, 1,25 e 1,5
+  de `k`, arredondados e recortados a [1, p]. O critério do pipeline é
+  reportado de todo modo: as conclusões se mantêm na faixa, ou a falha é
+  resultado.
+
+| Conjunto | Média de bandas | `k` | p | Faixa de `k` |
+|---|---|---|---|---|
+| Tecator | 13,59 | **14** | 100 | 7, 11, 14, 18, 21 |
+| Gasoline | 60,92 | **61** | 401 | 31, 46, 61, 76, 92 |
+| Mango | 137,42 | **137** | 281 | 69, 103, 137, 171, 206 |
+| Bioprocess | — | **pendente** | 1.869 | — |
+
+- **Bioprocess:** o `k` sai quando o piloto refeito estiver completo
+  (faltam as partições 19–29 dos braços baratos e o iPLS nas 30), e é
+  escrito aqui antes da grade. O protocolo vai para congelamento com ele
+  pendente (decisão de 02/12/2026): o que se congela é a regra, e o valor
+  sai dela pela mesma função (`paired_k`), sem escolha. Não dá para
+  adiantar um número: o iPLS, que no piloto antigo retinha cerca de 800
+  das 1.870 bandas (mais que os outros três somados), mudou de regra em
+  30/11 e ainda não rodou no piloto novo.
+- **Ressalva, decisão em aberto 16:** os tamanhos são os do modelo de
+  100% das linhas (o que o CSV grava). Se a orientação decidir que a
+  seleção do Jaccard sai do modelo das 4 folds, o `k` é recalculado com
+  esses tamanhos, pela mesma regra.
+- **Os tamanhos explícitos não são `k`:** o iPLS, o GA-PLS e o CARS entram
+  no Jaccard com o tamanho que escolheram, sempre ao lado do Jaccard do
+  acaso casado em tamanho (`expected_jaccard`, ADR 019).
+
+---
+
 ## Orçamento (decidido, com limitação)
 
 - `n_fits` contado por `Budget`, incrementado pelo próprio braço.
@@ -391,11 +467,42 @@ tabelas completas em `results/mean_baseline_<dataset>.md`):
   relativa do piso de ruído varia cerca de 9,5× entre conjuntos
   (bioprocess ~1,25% e mango ~1,60% contra gasoline ~11,8%); um δ global seria
   frouxo demais nos conjuntos grandes e apertado demais nos pequenos.
-- **O piso de ruído medido é um LIMITE INFERIOR empírico para δ, não o
-  próprio δ.** δ abaixo do desvio-padrão do RMSEP do MeanArm entre
-  partições seria indistinguível de ruído; o δ final também considera o
-  custo/benefício prático da equivalência (que diferença importaria a um
-  analista?), não só o ruído de partição.
+- **O piso de ruído medido é um LIMITE INFERIOR empírico para δ.** δ abaixo
+  do desvio-padrão do RMSEP do MeanArm entre partições seria
+  indistinguível de ruído. *(Até 02/12/2026 esta linha dizia também "não o
+  próprio δ" e que o δ final consideraria o custo/benefício prático, "que
+  diferença importaria a um analista?". A decisão abaixo substitui isso.)*
+- **O valor do δ (decidido em 02/12/2026, antes da grade final): δ = o
+  próprio piso de cada conjunto.**
+
+  | conjunto | δ principal (RMSEP relativo ao `MeanArm`) | δ secundário (R²) |
+  |---|---|---|
+  | gasoline | 0,1185 (~11,8%) | 0,1466 |
+  | tecator | 0,0891 (~8,9%) | 0,0517 |
+  | mango | 0,0160 (~1,60%) | 0,0023 |
+  | bioprocess | 0,0125 (~1,25%) | 0,0030 |
+
+  *(δ principal = desvio-padrão ÷ média do RMSEP do `MeanArm` nas 100
+  partições, da tabela "Piso de ruído de partição"; δ secundário = o
+  desvio-padrão do R² do `MeanArm` na mesma tabela.)*
+
+  Por que o piso, e não um valor acima dele:
+  1. É o menor δ que a regra acima permite.
+  2. É o lado conservador contra a tese deste trabalho. A tese é
+     deflacionária: equivalência entre braços é o que ela espera achar, e
+     quanto maior o δ, mais fácil declarar equivalência. O menor δ possível
+     é o que não pode ser lido como escolhido a favor da conclusão.
+  3. Não acrescenta número livre. Um δ acima do piso (um múltiplo dele, ou
+     uma porcentagem de relevância prática) precisaria de uma justificativa
+     de relevância para o analista, e não há medida nem fonte lida para
+     isso neste trabalho.
+  4. Os valores já estavam medidos (100 partições do `MeanArm`) e não
+     dependem de nenhum resultado de braço, do piloto ou da grade.
+
+  O custo está declarado na nota de poder discriminante, abaixo: no Tecator
+  e no Gasoline o piso é largo, e a equivalência ali diz pouco. A decisão é
+  do Rodrigo e vai à orientação para confirmação, com o protocolo para
+  congelamento (pergunta 19).
 - **Limitação declarada desde já (Estágio 7).** Gasoline tem n=60
   (n_test=15 com o `test_size` atual) — amostra pequena demais para
   sustentar um teste de equivalência (TOST) com poder estatístico útil.
@@ -476,9 +583,13 @@ avaliação. Fixação a priori, por ser mais simples e defensível:
 
 ---
 
-## Hipóteses e braços: ajustes depois do parecer de 01/10/2026 (proposto)
+## Hipóteses e braços: ajustes depois do parecer de 01/10/2026 (respondido em 12/11/2026)
 
-**Status: proposto.** Nada aqui foi aprovado pela orientação. É a
+**Status: proposto em 01–04/11, respondido pela orientação em 12/11/2026
+(pergunta 14).** Nas palavras dela: a porta isenta no B3 e no B5, "aceita";
+sobre o B2' e a extensão da reinterpretação à H6, "eu confirmo também".
+*(Até 02/12 esta linha dizia "Nada aqui foi aprovado pela orientação",
+que deixou de valer em 12/11.)* É a
 transcrição, para o protocolo, das três consequências de desenho do parecer
 de 01/10, com as escolhas que o parecer deixa em aberto declaradas como
 proposta. Precisa estar fixado antes da grade, como o próprio parecer exige.
@@ -580,17 +691,32 @@ artigo faz. Vale para B2, B3, B4, B5 e B2', com o mesmo orçamento.
 de épocas: com menos parâmetros no otimizador, os braços congelados podem
 parar em outra época (ADR 013).
 
-**Reajuste no treino inteiro (orientação, 16/11/2026; implementado em
-17/11).** Cada braço de rede treina duas vezes. O **treino de parada**
-ajusta nas linhas da fold interna de ajuste e para pela fold de parada,
-ficando com a melhor época; dele saem a melhor época e o `rmse_cv`. O
-**reajuste** treina de novo em **todas** as linhas do treino, com o prior e
-a padronização recalculados nelas, a mesma semente do torch e exatamente o
-número de épocas da melhor época, sem parada (em lote único, uma época é um
-passo, e o número de passos transfere direto). O modelo entregue é o
-reajuste: as predições, a porta e o `d` saem dele. Sem isso, a rede
-treinaria em 80% do treino e os braços clássicos, que reajustam em tudo, em
-100%, um viés a favor da conclusão deste trabalho. `n_fits` = 2 por treino.
+**Os modelos entregues: todos nas mesmas linhas (orientação, 25/11/2026;
+implementado em 26 e 27/11; ADR 017).** Cada braço de rede treina **uma
+vez**: ajusta nas linhas das 4 folds internas que não são a de parada, para
+pela fold de parada e fica com a melhor época. É o modelo entregue: as
+predições, a porta, o `d` e o `rmse_cv` saem dele; `n_fits` = 1 por treino.
+Cada braço clássico entrega **dois** modelos: o ajustado nas mesmas 4 folds
+que as redes usam, com a seleção que a busca fez nessas linhas para o
+hiperparâmetro escolhido (a da fold 0), e o de 100% do treino, reportado ao
+lado. A decomposição e os Δ usam o modelo das 4 folds de todos os braços:
+todo modelo comparado viu as mesmas linhas, e todo Δ é exato. A diferença
+entre os dois modelos clássicos mede o que os 20% retidos custam.
+
+*Histórico:* entre 16/11 e 25/11 o desenho era o contrário, um **reajuste**
+da rede em todas as linhas do treino com o número de épocas da parada
+(implementado em 17/11). Medido, ele piorava a rede em todos os conjuntos e
+receitas, porque o orçamento de épocas transfere entre 80% e 100% das
+linhas, mas o estado de convergência não; a orientação o retirou em 25/11,
+em definitivo, e a opção da época de menor erro de treino também.
+
+*Qual seleção vai no modelo das 4 folds:* a das próprias 4 folds (opção
+(b)), e não as bandas do modelo de 100% com o PLS reajustado (opção (a)).
+Medido em 26/11, as duas custam o mesmo e dão R² a até 0,007 uma da outra,
+sem direção (ADR 017); fica a (b), em que nenhuma banda viu a fold de
+parada, como nas redes. Decisão de 27/11, **a confirmar com a orientação**,
+junto com de qual dos dois modelos sai a seleção do Jaccard e do `k` (por
+ora, do de 100%).
 
 **Decaimento de peso e os dois B4 (proposta de 04/11, a partir da mensagem
 da orientação de 30/10).** O `train_light.py` aplica `weight_decay=1e-4` a
@@ -743,8 +869,8 @@ reconferida com a receita escolhida.
 **Limitação declarada: a fold de parada única (orientação, 25/11/2026).** Uma
 só fold interna decide a melhor época e o `rmse_cv` de cada braço de rede. É a
 causa comum de dois problemas medidos: o reajuste no treino inteiro, que piorou
-a rede e foi retirado pela orientação em 25/11 (a seção do reajuste é
-atualizada junto com o código), e a concentração das paradas precoces por
+a rede e foi retirado pela orientação em 25/11 (ver "Os modelos entregues",
+acima), e a concentração das paradas precoces por
 partição no Mango. Rodar a fold de parada entre as folds internas seria
 mudança grande demais para quem está perto de congelar o protocolo, e não
 entra. Fica escrito como a junta mais fraca do desenho.
@@ -761,10 +887,10 @@ B5 sob este protocolo).**
   - `d_s` é o maior deslocamento |θ_final − θ_inicial| dos logits da porta
     no treino com `c` = 1 e porta isenta (o B4-limpo), sob este protocolo
     (partição agrupada, folds internas, parada pela fold interna), na
-    partição `s`. **Desde 17/11, o `d` é o do reajuste no treino inteiro**,
-    o modelo entregue, cuja porta é a que a tese discute (orientação,
-    16/11); os `c_TOST` da tabela abaixo foram medidos antes, no treino de
-    parada, e são medidos de novo depois da receita;
+    partição `s`. O `d` é o do modelo entregue, cuja porta é a que a tese
+    discute: o treino de parada (entre 17/11 e 26/11 foi o do reajuste no
+    treino inteiro, retirado em 25/11). Os `c_TOST` da tabela abaixo foram
+    medidos no treino de parada, e são medidos de novo depois da receita;
   - `g_s` é a distância inicial entre o 1º e o 2º logit da porta em `c` = 1
     na mesma partição, que muda com ela porque o prior é recalculado em
     cada treino.
@@ -843,8 +969,13 @@ mesmo conjunto, os sete braços de rede usam a mesma receita.
 | | 500 | 50 |
 | | 1.000 | 100 |
 | | 2.000 | 200 |
+| | 4.000 | 400 |
 
-Oito candidatos; o primeiro (0,01, 200, 30) é a receita do artigo. A
+Dez candidatos; o primeiro (0,01, 200, 30) é a receita do artigo. O 4.000
+entrou em 25/11/2026, a pedido da orientação, antes de rodar: no Mango a
+rede só chega ao nível do PLS perto de 2.000, então com a grade parando
+ali o 2.000 seria escolhido na borda, com a grade restringindo (a lição do
+VIP). A
 paciência é 10% do orçamento, no mínimo 30. Em lote único uma época é um
 passo do otimizador: o orçamento de passos é o objeto da tese (o mecanismo
 (a) do ADR 013 é a distância de 11,5 logits contra o que o Adam anda em 200
@@ -852,7 +983,8 @@ passos), então só o valor muda entre conjuntos, nunca a forma do
 otimizador. Os orçamentos vêm do diagnóstico do Mango (DIARIO de 12/11): em
 200 passos a rede não ajusta nem o treino, e com até 2.000 chega ao nível do
 PLS. A taxa 0,003 entra porque, em treino longo, a de 0,01 ficou instável
-no Mango. **Mini-lote só se nenhum candidato for admissível**, e então nos
+no Mango. **Mini-lote só se nenhum candidato passar no filtro 1 de
+admissibilidade, nem pelo plano B** (abaixo), e então nos
 quatro conjuntos, com o orçamento de passos recalculado e os `c_TOST`
 medidos de novo, como mudança declarada no objeto da tese.
 
@@ -879,11 +1011,68 @@ fica o **mais barato** dentro do limite: o menor orçamento de épocas; no
 empate, a menor paciência; no empate, a taxa do artigo. É a regra de um
 erro-padrão do H\* do PLS, com o custo no lugar do número de componentes.
 
+**Plano B** (orientação, 25/11/2026, declarado antes de rodar). Exigir
+**zero** treinos com a melhor época dentro da paciência, em 570 treinos por
+candidato, pode reprovar todos. Regra: se nenhum candidato for admissível,
+fica o de **menor número desses treinos**, e a contagem é declarada junto
+com a receita. Leitura implementada em `choose()`, **a confirmar com a
+orientação**: o plano B afrouxa só o filtro 2; o filtro 1 (faixa de
+`d_s / g_s` até 5 vezes) continua valendo, porque ele é a assinatura do
+treino quebrado. No empate da contagem, a regra de um erro-padrão acima
+escolhe entre os empatados. Se nenhum candidato passar nem no filtro 1, não
+há escolha, e vale o mini-lote, como declarado acima.
+
 **A ordem:** receita, depois o `c_TOST` dos quatro conjuntos (não só do
 Mango: se a receita mudar num conjunto, o `d` dele muda), depois a
-varredura de `c`, o congelamento e a grade final. A escolha só roda depois
-do reajuste no treino inteiro (ADR 017, resposta de 16/11, item 3), que
-muda o treino dos braços de rede.
+varredura de `c`, o congelamento e a grade final. A escolha roda com o
+treino de uma vez só, sem o reajuste no treino inteiro, que a orientação
+retirou em 25/11 (ADR 017).
+
+#### A receita escolhida (rodada em 01–02/12/2026)
+
+Rodada com `scripts/escolher_receita.py` (`results/escolha_receita.csv`):
+os dez candidatos × B1, B2, B3 e B4-limpo × `seed_split` 0–29, `seed_algo`
+0, nos quatro conjuntos, pela regra acima, sem métrica de teste. A escolha
+foi conferida à mão a partir da tabela do resumo, e o B4-limpo com a receita
+do artigo repete o `results/c_tost.csv` em 30 de 30 partições no Tecator,
+no Gasoline e no Mango (no bioprocess, o `c_tost.csv` é anterior à
+retirada da banda 663; ver abaixo).
+
+| conjunto | receita (taxa, orçamento, paciência) | como | admissíveis | RMSE na parada, média (EP) | limite de 1 EP | paradas cedo | faixa de `d_s / g_s` |
+|---|---|---|---|---|---|---|---|
+| Tecator | 0,01, 1.000, 100 | regra normal | 3 de 10 | 1,5340 (0,0475) | 1,5816 | 0 de 120 | 3,5 vezes |
+| Gasoline | 0,01, 200, 30 (a do artigo) | **plano B** | 0 de 10 | 0,2826 (0,0141) | 0,2967 | **14 de 120** | 3,4 vezes |
+| Mango | 0,003, 4.000, 400 | regra normal, **na borda** | 5 de 10 | 0,9677 (0,0064) | 0,9741 | 0 de 120 | 2,9 vezes |
+| bioprocess | 0,003, 500, 50 | regra normal | 6 de 10 | 1,8455 (0,0276) | 1,8515 | 0 de 120 | 1,8 vezes |
+
+*(RMSE em unidades de y, médio entre os quatro braços e as 30 partições;
+"paradas cedo" são os treinos com a melhor época ≤ paciência, 4 braços × 30
+partições. No bioprocess, o menor RMSE admissível é o do candidato 0,003,
+1.000, 100, 1,8234; o de 500 épocas fica dentro de um erro-padrão e é o mais
+barato.)*
+
+**Gasoline, plano B.** Os dez candidatos têm treinos com a melhor época
+dentro da paciência (14 a 94). Pela leitura implementada, sai do plano B só
+o candidato 0,003, 4.000, 400 (faixa de `d_s / g_s` de 10 vezes); entre os
+outros, o de menos paradas cedo é a receita do artigo, com 14, todas do B1
+(`mlp_full`); o seguinte tem 16. Sem empate, a regra de um erro-padrão não
+entra. Pela regra literal da orientação (sem o filtro 1 no plano B), a
+escolha seria a mesma. **Contagem declarada: 14 de 120 treinos.**
+
+**Mango, na borda.** O escolhido tem o maior orçamento da grade e a menor
+taxa: `choose()` emitiu o aviso de borda nos dois eixos. O RMSE na fold de
+parada ainda caía do 2.000 para o 4.000 (1,10 para 0,97). A grade foi
+declarada antes de rodar, e não muda depois de ver o resultado: a borda vai
+à orientação (pergunta 22). Com essa receita, nenhum dos 120 treinos do
+Mango tem a melhor época dentro da paciência; as 127 de 570 da receita do artigo (as
+partições ruins, acima) eram da receita antiga.
+
+**Consequências:** a receita do artigo continua só no Gasoline e na
+comparação do modo da literatura; nos outros três, os sete braços de rede
+passam à receita da tabela. Os `c_TOST` da tabela de 12/11 são da receita
+do artigo (e, no bioprocess, do eixo com a banda 663: com o eixo inteiro, o
+B4-limpo repete o `c_tost.csv` exatamente; sem a banda, não) e são medidos
+de novo, com a receita escolhida, no passo seguinte.
 
 ---
 
@@ -893,23 +1082,32 @@ Referência às perguntas pendentes em `docs/estudo_rodrigo/PERGUNTAS.md`:
 
 | # | Pergunta | Bloqueia |
 |---|---|---|
-| 1 | Eixo de semente e a H5 — Jaccard deve ser medido no eixo `seed_split`, não `seed_algo` | Congelamento do protocolo |
+| 1 | Eixo de semente e a H5 — Jaccard deve ser medido no eixo `seed_split`, não `seed_algo`. **Respondida em 16/11/2026** (o ponto de fundo já em 27/08): a H5 sai do eixo `seed_split` e é lida contra três referências (prior, porta e B3); ver "Hipóteses e braços" | Congelamento do protocolo |
 | 2 | Formato do resumo da revisão dirigida | Não bloqueia o protocolo |
-| 3 | Repositório do modelo de referência (B4). **Adendo de 27/10/2026:** respondida na prática — a orientação cedeu o código-fonte do artigo em 29/09 (`docs/fontes/prior-guided-spectral-gating-main/`, fora do versionamento); falta a vendorização com SHA-256 que o pipeline pede | Estágio 3 |
+| 3 | Repositório do modelo de referência (B4). **Adendo de 27/10/2026:** respondida na prática — a orientação cedeu o código-fonte do artigo em 29/09 (`docs/fontes/prior-guided-spectral-gating-main/`, fora do versionamento); falta a vendorização com SHA-256 que o pipeline pede. **Respondida em 16/11/2026:** não vendorizar; ficar com a reimplementação, com o teste de equivalência contra a cópia local (ADR 017) | Estágio 3 |
 | 4 | ~~Origem de Mango DMC v3 e do conjunto de bioprocesso~~ **Respondida em 17/09/2026.** Mango aceito ([ADR 006](ADR/006-curadoria-do-mango-safras-1-4.md)); bioprocess aprovado com pendência: a aprovação definitiva depende da confirmação da distribuição dos 488 espectros sem glicose ([ADR 007](ADR/007-alvo-do-bioprocess-glicose.md)) | Fechamento do Estágio 1 (ADR 007) |
 | 5 | ~~Proveniência do Tecator — faixa do alvo divergente do paper~~ **Resolvida em 03/09** ([ADR 004](ADR/004-proveniencia-do-tecator.md)): fonte confirmada equivalente (OpenML 505 = fda.usc); "7–76%" era erro de prosa. **Adendo de 30/09/2026:** a conclusão sobre o paper caiu — os resultados publicados do Tecator foram calculados sobre a água (achado aceito pela orientação em 29/09; ver o adendo de 30/09 no ADR 004). A decisão para este trabalho não muda | — |
-| 6 | Linguagem dos braços clássicos (Python vs. R/`rpy2`) | Estágio 2 |
-| 7 | Cálculo do prior dentro da CV interna, como os selecionadores clássicos | Estágio 3 |
-| 8 | Semente algorítmica na grade principal — diagonal vs. média sobre réplicas | Estágio 5 |
-| 9 | Divisão 48/12 do Gasoline no protocolo da literatura — `train_test_split(test_size=0.2, random_state=42)`, inferida pela reprodução dos números publicados ([ADR 010](ADR/010-divisao-de-literatura-do-gasoline.md), proposto) | Portão de validação do Estágio 2 (ADR 010) |
-| 10 | Critério de componentes DENTRO da busca de intervalos do iPLS — o `mdatools` decide por intervalo pelo `ncomp.selcrit`, e trocá-lo muda a seleção; o `glob.ncomp` da nossa regra é só teto ([ADR 012](ADR/012-ipls-via-mdatools.md), proposto) | Portão de validação do Estágio 2 (ADR 012) |
-| 11 | O portão do Estágio 2 é executável como está escrito? Busca preliminar não achou RMSEP publicado de iPLS nem de CARS no Tecator ou no Gasoline — os artigos originais usam cerveja e milho | Critério de aceitação do Estágio 2 |
-| 12 | Critério de escolha do número de intervalos do iPLS — a regra em vigor fica com o menor `int.num`, que retém MAIS bandas: a parcimônia está invertida ([ADR 012](ADR/012-ipls-via-mdatools.md), proposto) | Estágio 2 (ADR 012) |
-| 13 | Escalonamento na seleção de intervalos — o mdatools pontua sem autoescalonamento e o PLS final autoescala; Jaccard médio de 0,63 entre as duas configurações, o que atinge a H5 ([ADR 012](ADR/012-ipls-via-mdatools.md), proposto) | Estágio 2 e leitura da H5 |
+| 6 | Linguagem dos braços clássicos (Python vs. R/`rpy2`). **Adendo de 30/11/2026:** sem resposta escrita; na prática a orientação trabalha com os braços em R (custo do iPLS no `mdatools`, BLAS do R). O CARS saiu do libPLS e foi implementado a partir do artigo (ADR 016). Falta o aceite escrito do ADR 008. **Decidido pelo Rodrigo (registrado em 02/12/2026), por delegação da orientação em conversa presencial:** a escolha era dele, por qual implementação desse valores melhores e corretos; ficam os pacotes R pelo `rpy2` (iPLS e GA-PLS), o VIP em Python e o CARS a partir do `libPLS` (ADR 008) | Estágio 2 |
+| 7 | Cálculo do prior dentro da CV interna, como os selecionadores clássicos. **Adendo de 30/11/2026:** sem resposta escrita; a proposta (prior só nas linhas que ajustam a rede) foi enviada em 12/11, está implementada com teste (ADR 017) e não foi contestada em 16/11 | Estágio 3 |
+| 8 | Semente algorítmica na grade principal — diagonal vs. média sobre réplicas. **Respondida em 25/11/2026:** diagonal, igual para todos os braços na partição; o eixo `seed_algo` à parte, na partição 100 (ADRs 020 e 021) | Estágio 5 |
+| 9 | Divisão 48/12 do Gasoline no protocolo da literatura — `train_test_split(test_size=0.2, random_state=42)`, inferida pela reprodução dos números publicados ([ADR 010](ADR/010-divisao-de-literatura-do-gasoline.md), proposto). **Respondida em 29/09/2026 pelo código-fonte cedido:** `random_state=42` nos dois conjuntos; o ADR 010 segue proposto, sem aceite escrito | Portão de validação do Estágio 2 (ADR 010) |
+| 10 | Critério de componentes DENTRO da busca de intervalos do iPLS — o `mdatools` decide por intervalo pelo `ncomp.selcrit`, e trocá-lo muda a seleção; o `glob.ncomp` da nossa regra é só teto ([ADR 012](ADR/012-ipls-via-mdatools.md), proposto). **Respondida em 25/11/2026:** ficar com o `"min"` e declarar a inconsistência ("alinhe o que é barato, declare o que não é"; ADR 012) | Portão de validação do Estágio 2 (ADR 012) |
+| 11 | O portão do Estágio 2 é executável como está escrito? Busca preliminar não achou RMSEP publicado de iPLS nem de CARS no Tecator ou no Gasoline — os artigos originais usam cerveja e milho. **Adendo de 30/11/2026: em parte.** Em 29/09, os valores publicados do Tecator ficaram suspensos como âncora (usar a reexecução do protocolo do artigo com o alvo correto); o caso do iPLS, do VIP e do GA-PLS sem valor publicado continua aberto. **Decidido pelo Rodrigo em 02/12/2026: o portão fecha com o artigo como evidência.** PLS e CARS reproduzem valores publicados (ADR 013; ADR 016, Zhong et al. 2023). O VIP, contra Zhong et al. (2023) no Gasoline: o critério declarado antes de rodar não passou (0,187 contra 0,184), e com os 6 componentes do artigo a mesma seleção reproduz RMSECV 0,260, RMSEP 0,184 e 82 variáveis, exatos (ADR 014). iPLS e GA-PLS ficam validados pela implementação de referência (`mdatools`, `plsVarSel`), sem valor publicado achado na busca de 02/12 (DIARIO) | Critério de aceitação do Estágio 2 |
+| 12 | Critério de escolha do número de intervalos do iPLS — a regra em vigor fica com o menor `int.num`, que retém MAIS bandas: a parcimônia está invertida ([ADR 012](ADR/012-ipls-via-mdatools.md), proposto). **Respondida em 25/11/2026:** desempate pelo menor número de bandas retidas; não alargar a grade; aviso de borda duplo (ADR 012) | Estágio 2 (ADR 012) |
+| 13 | Escalonamento na seleção de intervalos — o mdatools pontua sem autoescalonamento e o PLS final autoescala; Jaccard médio de 0,63 entre as duas configurações, o que atinge a H5 ([ADR 012](ADR/012-ipls-via-mdatools.md), proposto). **Respondida em 25/11/2026:** `scale = TRUE` (ADR 012) | Estágio 2 e leitura da H5 |
 | 14 | Os ajustes do parecer de 01/10 (seção "Hipóteses e braços", acima): a H8 nova; a correção do B5 — escalar os logits, com o critério para `c`, que precisa dizer em qual deslocamento se baseia (com ou sem decaimento na porta); a porta isenta de decaimento no B3 e no B5, como no B4-limpo; o braço B2', acréscimo deste trabalho; e a extensão da reinterpretação à H6. **Respondida em 12/11/2026:** porta isenta no B3 e no B5, aceita; critério do `c` pela porta isenta, por conjunto, com `c` como eixo varrido. Sobre o resto, nas palavras dela: "ela fica reduzida ao B2' e à extensão da reinterpretação à H6, que eu confirmo também: a extensão à H6 é sua inferência e está correta". Grade de `c` declarada em 12/11 (a da orientação, mais o `c_TOST` de cada conjunto pela regra da seção "A grade de `c`"). **Falta:** medir o `c_TOST` de cada conjunto sob este protocolo, escrevê-lo aqui antes da varredura, e refazer a varredura | Congelamento do protocolo e Estágio 3 |
+| 15 | Prazo do congelamento do protocolo. **Respondida em 25/11/2026:** mandar o PROTOCOLO para congelamento quando a receita (passo 4) fechar, sem esperar `c_TOST`, varredura e grade | Congelamento do protocolo |
+| 16 | Os clássicos nas linhas das redes: opção (a) ou (b), e de qual modelo sai a seleção do Jaccard e do `k` (ADR 017; implementada a (b), a confirmar) | Confirmação do passo 2 e a H5 |
+| 17 | A banda 1.869 do bioprocess: pico fixo como a 663, mas acompanha a glicose (−0,25); ficou no eixo (ADR 007, adendo de 25/11) | Eixo do bioprocess |
+| 18 | As bandas `outras` da glicose: entram na métrica principal das janelas? (`docs/janelas_quimicas.md`) | Métrica de plausibilidade |
+| 19 | O valor do δ principal: o próprio piso ou acima dele? (seção do δ). **Decidido pelo Rodrigo em 02/12/2026:** δ = o próprio piso de cada conjunto (principal: 11,8%, 8,9%, 1,60%, 1,25% do RMSEP do `MeanArm`; secundário: o dp do R² do `MeanArm`), o menor que a regra permite e o conservador contra a tese; vai à orientação para confirmação | Congelamento do protocolo |
+| 20 | A sensibilidade de dois pontos do GA-PLS: só o nome muda, ou rodar e reportar os dois? (ADR 015) | Braço GA-PLS |
+| 21 | O plano B da receita afrouxa só o filtro 2 (o filtro 1, faixa de `d_s / g_s`, continua), e o empate na contagem vai à regra de um erro-padrão? (seção da receita; implementado assim em 01/12). **Adendo de 02/12/2026:** o plano B foi usado no Gasoline, e a regra literal daria a mesma receita | Escolha da receita (4.4) |
+| 22 | No Mango, a receita escolhida (0,003, 4.000, 400) ficou na borda superior dos dois eixos da grade declarada, com o RMSE ainda caindo do 2.000 para o 4.000. Fica assim, ou a grade se estende (com o risco de mudar a grade depois de ver o resultado)? (seção "A receita escolhida") | Congelamento do protocolo |
 
-Das catorze, as nº 4 e 5 têm decisão registrada até o momento: ADR 004 e
-ADR 006 aceitos; ADR 007 aprovado com pendência (distribuição dos 488). Fora
+Situação em 30/11/2026: respondidas as nº 1, 3, 4, 5, 8, 9 (pelo código), 10, 12, 13,
+14 e 15; sem resposta escrita, mas resolvidas na prática, as nº 6 e 7; em
+aberto as nº 2, 11 (em parte) e 16 a 20. Detalhe em `docs/estudo_rodrigo/PERGUNTAS.md`. Fora
 dessa fila numerada, a Tarefa D — dois modos de protocolo — também já foi
 decidida, em reunião de orientação e não por pergunta escrita
 ([ADR 005](ADR/005-dois-modos-de-protocolo.md)). Onde este documento cita
