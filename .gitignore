@@ -17,8 +17,15 @@ results/*
 !results/bracos_gasoline_30_particoes.csv
 !results/bracos_mango_30_particoes.csv
 !results/bracos_bioprocess_30_particoes.csv
+# o piloto clássico refeito em 30/11/2026 (banda 663 fora, iPLS novo)
+!results/bracos_*_30_particoes_30_11.csv
+!results/bracos_*_30_particoes_01_12.csv
 !results/c_tost.csv
+# a escolha da receita (item 4.4; scripts/escolher_receita.py)
+!results/escolha_receita.csv
 !results/varredura_c.csv
+# lido por tests/test_protocol.py (o modelo nas linhas das redes, 26/11/2026)
+!results/medida_classicos_80_100.csv
 !results/bioprocess_missing_glucose_audit.csv
 !results/bioprocess_missing_glucose_audit.md
 !results/testes_estagio1.txt
