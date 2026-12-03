@@ -9,8 +9,12 @@ banda 663 fora, o reajuste fora com os clássicos nas mesmas linhas das
 redes, o iPLS novo, o piloto clássico refeito com o `k` de três conjuntos
 (o do bioprocess vai pendente, pela mesma regra), a receita escolhida por
 conjunto e o valor do δ (o próprio piso, decidido em 02/12). O congelamento
-espera a resposta da orientação às decisões em aberto que o bloqueiam
-(16, 19, 21 e 22; a 11, do portão do Estágio 2, foi decidida em 02/12). *(Até 02/12 este
+espera só a resposta da orientação ao pedido de 02/12: congelar, confirmar
+o δ (pergunta 19) e aprovar de vez o ADR 007. As perguntas 16, 21 e 22 são
+do TCC 2 e ficam em aberto sem bloquear, pelo escopo abaixo; a 11, do
+portão do Estágio 2, foi decidida em 02/12. *(Até 03/12 este parágrafo
+dizia que 16, 21 e 22 bloqueavam o congelamento, o que contradizia o
+escopo abaixo; corrigido.)* *(Até 02/12 este
 parágrafo dizia que o congelamento esperava a pergunta 14, respondida em
 12/11.)*
 
@@ -388,7 +392,8 @@ resposta da orientação de 25/11):
 | Bioprocess | — | **pendente** | 1.869 | — |
 
 - **Bioprocess:** o `k` sai quando o piloto refeito estiver completo
-  (faltam as partições 19–29 dos braços baratos e o iPLS nas 30), e é
+  (os braços baratos completaram as 30 partições em 02/12; falta o iPLS
+  nas 30, cerca de 22 h), e é
   escrito aqui antes da grade. O protocolo vai para congelamento com ele
   pendente (decisão de 02/12/2026): o que se congela é a regra, e o valor
   sai dela pela mesma função (`paired_k`), sem escolha. Não dá para
@@ -1103,7 +1108,7 @@ Referência às perguntas pendentes em `docs/estudo_rodrigo/PERGUNTAS.md`:
 | 19 | O valor do δ principal: o próprio piso ou acima dele? (seção do δ). **Decidido pelo Rodrigo em 02/12/2026:** δ = o próprio piso de cada conjunto (principal: 11,8%, 8,9%, 1,60%, 1,25% do RMSEP do `MeanArm`; secundário: o dp do R² do `MeanArm`), o menor que a regra permite e o conservador contra a tese; vai à orientação para confirmação | Congelamento do protocolo |
 | 20 | A sensibilidade de dois pontos do GA-PLS: só o nome muda, ou rodar e reportar os dois? (ADR 015) | Braço GA-PLS |
 | 21 | O plano B da receita afrouxa só o filtro 2 (o filtro 1, faixa de `d_s / g_s`, continua), e o empate na contagem vai à regra de um erro-padrão? (seção da receita; implementado assim em 01/12). **Adendo de 02/12/2026:** o plano B foi usado no Gasoline, e a regra literal daria a mesma receita | Escolha da receita (4.4) |
-| 22 | No Mango, a receita escolhida (0,003, 4.000, 400) ficou na borda superior dos dois eixos da grade declarada, com o RMSE ainda caindo do 2.000 para o 4.000. Fica assim, ou a grade se estende (com o risco de mudar a grade depois de ver o resultado)? (seção "A receita escolhida") | Congelamento do protocolo |
+| 22 | No Mango, a receita escolhida (0,003, 4.000, 400) ficou na borda superior dos dois eixos da grade declarada, com o RMSE ainda caindo do 2.000 para o 4.000. Fica assim, ou a grade se estende (com o risco de mudar a grade depois de ver o resultado)? (seção "A receita escolhida") | A grade final (TCC 2); não bloqueia o congelamento, pelo escopo de 02/12 *(até 03/12: "Congelamento do protocolo")* |
 
 Situação em 30/11/2026: respondidas as nº 1, 3, 4, 5, 8, 9 (pelo código), 10, 12, 13,
 14 e 15; sem resposta escrita, mas resolvidas na prática, as nº 6 e 7; em

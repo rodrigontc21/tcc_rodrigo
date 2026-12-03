@@ -24,10 +24,11 @@ Feitos desde 30/11: o iPLS (passo 3), o piloto clássico refeito com o `k`
 de três conjuntos (o do bioprocess vai pendente, pela mesma regra), a
 receita escolhida por conjunto (passo 4) e o valor do δ (o próprio piso).
 
-1. **O PROTOCOLO para congelamento** (item 2), com as decisões em aberto
-   que o bloqueiam: 16 (de qual modelo sai a seleção do Jaccard e do `k`),
-   19 (o δ, decidido, a confirmar), 21 (a leitura do plano B) e 22 (a borda
-   do Mango).
+1. **O PROTOCOLO para congelamento** (item 2), enviado em 02/12: espera
+   só a resposta da orientação (congelar, confirmar o δ da pergunta 19 e
+   aprovar o ADR 007). As perguntas 16 (de qual modelo sai a seleção do
+   Jaccard e do `k`), 21 (a leitura do plano B) e 22 (a borda do Mango) são
+   do TCC 2 e não bloqueiam.
 2. ~~**O portão do Estágio 2**~~ decidido em 02/12 (pergunta 11): fecha com
    o artigo como evidência (VIP contra Zhong et al. 2023, ADR 014).
 3. **Uma pergunta de 21/09 sem resposta:** a aprovação definitiva do ADR

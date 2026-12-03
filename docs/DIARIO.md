@@ -6420,3 +6420,29 @@ as faixas largas do GA-PLS e do CARS fiel são desses braços estocásticos
 (seleção muda de partição para partição), não de um efeito sistemático. O
 iPLS do bioprocess não rodou (cerca de 22 h); com ele sai o `k` do
 bioprocess, que segue pendente.
+
+## 2026-12-03
+
+### Status do PROTOCOLO: 16, 21 e 22 não bloqueiam
+
+Varredura depois do envio: o primeiro parágrafo do Status do PROTOCOLO
+ainda dizia que o congelamento esperava "as decisões em aberto que o
+bloqueiam (16, 19, 21 e 22)", o que contradizia o parágrafo do escopo logo
+abaixo (o que é do TCC 2 não bloqueia). Corrigido no PROTOCOLO e no item 1
+de "O que falta" do checklist, e na coluna "o que bloqueia" da pergunta 22
+(dizia "Congelamento do protocolo"; agora a grade final): o congelamento espera só a resposta ao
+pedido de 02/12 (congelar, confirmar o δ, aprovar o ADR 007). A versão
+mandada à orientação em 02/12 tem a frase antiga. Suíte inteira antes da
+correção (só texto mudou): 392 passaram, 1 pulado.
+
+### Varredura final antes dos slides
+
+Conferido contra o pipeline (Estágios 0–4, checklist de reprodutibilidade)
+e contra os arquivos: a escolha da receita recalculada do
+`results/escolha_receita.csv` dá as mesmas quatro receitas da tabela do
+PROTOCOLO; o `k` recalculado dos três CSVs do piloto dá 14, 61 e 137
+(médias 13,59, 60,92, 137,42), igual ao PROTOCOLO; o `p` dos quatro
+conjuntos (100, 401, 281, 1.869) igual à tabela do `k`. Status dos ADRs
+pela palavra da orientação (nenhum novo "aceito"). Corrigido um trecho que
+ficou para trás na seção do `k`: dizia que faltavam as partições 19–29 dos
+braços baratos do bioprocess, que terminaram em 02/12.
